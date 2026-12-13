@@ -68,7 +68,7 @@ claude mcp add tone3000 --env T3K_API_KEY=t3k_cs_... -- uv run --directory mcp-s
 Without uv: `pip install ./mcp-server` and use `tone3000-mcp` (or
 `python -m tone3000_mcp`) as the command.
 
-Environment variables: `T3K_API_KEY` (secret key or access token),
+Environment variables: `T3K_API_KEY` (secret key or access token), `T3K_GUITAR` (your guitar, for `match_song_tone`),
 `T3K_API_DOMAIN` (API origin, default `https://www.tone3000.com`),
 `T3K_APP_DATA` (override the plugin app-data folder).
 
@@ -88,6 +88,34 @@ Environment variables: `T3K_API_KEY` (secret key or access token),
 | `set_stereo`, `remove_block`, `undo`, `redo` | Chain editing |
 | `save_preset`, `list_presets`, `load_preset` | `.t3kpreset` presets in the plugin's presets folder |
 | `download_tone` | Save a tone's `.nam`/`.wav` files to a folder, no plugin needed |
+| `match_song_tone` | Rebuild a song's guitar tone: takes the reference rig (pedals, amp, cab, pickup), finds each piece on TONE3000, loads the chain in signal order, sets gains/EQ and compensates for your guitar's pickups |
+
+## Matching a song's tone
+
+Ask for a sound: *"I want the solo tone of Comfortably Numb"*, or use the
+`song_tone` prompt (in Claude Desktop: the + menu > tone3000). Claude works
+out the reference rig from what it knows (the guitarist's pedals, amp, cab
+and the pickup used on that part), then calls `match_song_tone`:
+
+1. each piece is searched on TONE3000 (NAM A2 only) with the gear name plus
+   known aliases (*Plexi* → *1959*, *Super Lead*; *Tube Screamer* → *TS808*,
+   *TS9*...), and scored on title/make/tag match, popularity and calibration;
+   a different circuit (*Op-Amp*, *bass*) is penalised;
+2. the model variant closest to the hint (*lead*, *crunch gain 6*) is picked;
+3. the chain is cleared (`replace_chain`, undoable), the pieces load in signal
+   order (pedals → amp → cab → room); a full-rig `amp-cab` capture skips the
+   separate cab;
+4. gains, EQ and the noise gate are applied, and if your guitar's pickup
+   differs from the original (say a Strat single coil for a Les Paul song) the
+   first block gets a pre-EQ and an input trim that move it toward the
+   original pickup. The answer says which pickup to play.
+
+`dry_run=true` returns the plan without touching the plugin. Delay,
+modulation and reverb are not capturable by NAM: Claude names them instead.
+
+Set your guitar once with the environment variable `T3K_GUITAR` (e.g.
+`Strat HSS`, `Les Paul`, `Tele`, `SSS`, `HH`) next to `T3K_API_KEY`, or say
+it in the chat.
 
 ## Bridge protocol
 

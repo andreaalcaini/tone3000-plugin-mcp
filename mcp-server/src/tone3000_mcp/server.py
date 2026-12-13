@@ -5,13 +5,15 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import re
 from pathlib import Path
 from typing import Any, Literal
 
 from mcp.server.mcpserver import MCPServer
+from pydantic import BaseModel, Field
 
-from . import rig
+from . import rig, songmatch
 from .api import GEARS, SORTS, ApiError, Tone3000Api
 from .bridge import BridgeClient, BridgeError
 
@@ -28,6 +30,12 @@ IR after it; a full rig (amp-cab) does not. Use set_block to set gains (dB),
 mix and EQ of a block, set_faceplate for global controls (gate, tone stack,
 input/output level), save_preset to store the rig as a .t3kpreset.
 Edits are undoable with undo.
+
+To match the guitar tone of a song ("the sound of Comfortably Numb"), work out
+the reference rig yourself (pedals, amp, cab, the pickup used on that part),
+then call match_song_tone with it: it searches the catalog, loads the chain
+in signal order, sets gains and EQ, and compensates for the player's guitar.
+The prompt song_tone walks through it.
 """
 
 # httpx logs every request at INFO; keep stderr for real problems.
@@ -382,6 +390,314 @@ async def load_preset(preset_id: str, port: int | None = None) -> dict:
         return await bridge.call("POST", "/load-preset", {"id": preset_id}, port=port)
     except BridgeError as e:
         return _fail(e)
+
+
+# ---------------------------------------------------------------------------
+# Song tone matching
+# ---------------------------------------------------------------------------
+
+
+class RigComponent(BaseModel):
+    """One piece of the reference rig, in the guitarist's own gear terms."""
+
+    role: Literal["pedal", "outboard", "amp", "amp-cab", "cab", "space"] = Field(
+        description="pedal = drive/fuzz/boost/compressor; amp = head or combo (a full-rig amp-cab "
+        "capture also qualifies); amp-cab = amp with its cab; cab = cabinet IR; space = room IR. "
+        "Delay, modulation and reverb pedals are not capturable: leave them out."
+    )
+    gear_name: str = Field(description="The real gear, e.g. 'Electro-Harmonix Big Muff Pi', 'Hiwatt DR103', '4x12 Greenback'.")
+    queries: list[str] = Field(default_factory=list, description="Extra catalog search terms, most specific first.")
+    variant_hint: str | None = Field(None, description="Model variant to prefer, e.g. 'lead', 'crunch gain 6', 'boosted'.")
+    tone_id: int | None = Field(None, description="Use this exact catalog tone instead of searching.")
+    input_gain_db: float | None = Field(None, description="Block input gain in dB (drive into the model).")
+    output_gain_db: float | None = Field(None, description="Block output gain in dB (level).")
+    mix_percent: float | None = None
+    eq_bands: list[dict] | None = Field(
+        None, description='Block EQ bands, e.g. [{"index": 2, "type": "bell", "freqHz": 800, "gainDb": 2, "q": 1}]; '
+        "bands 0 lowcut, 1 lowshelf, 2-3 bell, 4 highshelf, 5 highcut."
+    )
+    optional: bool = Field(False, description="Skip silently if nothing fits in the catalog.")
+
+
+_ROLE_SEARCH: dict[str, tuple[list[str], str | None]] = {
+    # role -> (gears to search, format)
+    "pedal": (["pedal"], "nam"),
+    "outboard": (["outboard", "pedal"], "nam"),
+    "amp": (["amp", "amp-cab"], "nam"),
+    "amp-cab": (["amp-cab", "amp"], "nam"),
+    "cab": (["cab"], None),
+    "space": (["space"], None),
+}
+
+
+async def _find_component(c: RigComponent, prefer_gear: str | None = None) -> dict:
+    """Search the catalog for one rig piece and pick tone + model variant."""
+    gears, fmt = _ROLE_SEARCH[c.role]
+    wanted = " ".join([c.gear_name, *c.queries])
+    cards: dict[int, dict] = {}
+    errors: list[str] = []
+    if c.tone_id is not None:
+        cards[c.tone_id] = rig.tone_card(await api.get_tone(c.tone_id))
+        cards[c.tone_id]["_score"] = 99.0
+    else:
+        for q in songmatch.expand_queries(c.gear_name, c.queries):
+            try:
+                payload = await api.search_tones(q, gears=gears, format=fmt, sort="best-match", page_size=10)
+            except ApiError as e:
+                errors.append(str(e))
+                if "429" in str(e) or "401" in str(e) or "not reachable" in str(e):
+                    break
+                continue
+            for t in payload.get("data", []):
+                card = rig.tone_card(t)
+                if card.get("tone_id") is None or card["tone_id"] in cards:
+                    continue
+                card["_score"] = songmatch.score_tone(card, wanted, gear=prefer_gear or c.role)
+                cards[card["tone_id"]] = card
+            # A title that names the gear outright is good enough: save the
+            # rate limit for the other pieces.
+            if cards and max(x["_score"] for x in cards.values()) >= 3.0:
+                break
+
+    ranked = sorted(cards.values(), key=lambda x: x["_score"], reverse=True)
+    for card in ranked[:3]:
+        try:
+            tone = await api.get_tone(card["tone_id"])
+            tfmt = (tone.get("format") or tone.get("platform") or "").lower()
+            if tfmt not in ("nam", "ir"):
+                continue
+            models = await api.list_models(card["tone_id"], nam=tfmt == "nam")
+        except ApiError as e:
+            errors.append(str(e))
+            continue
+        if not models:
+            continue
+        model = songmatch.pick_variant(models, c.variant_hint) or models[0]
+        return {
+            "found": True,
+            "tone": tone,
+            "model": model,
+            "chosen": {
+                "tone_id": card["tone_id"],
+                "title": tone.get("title"),
+                "creator": card.get("creator"),
+                "gear": tone.get("gear"),
+                "format": tfmt,
+                "url": card.get("url"),
+                "model": model.get("name"),
+                "model_id": model.get("id"),
+                "other_variants": [m.get("name") for m in models if m is not model][:12],
+                "match_score": card["_score"],
+            },
+            "alternatives": [
+                {"tone_id": x["tone_id"], "title": x.get("title"), "creator": x.get("creator"), "match_score": x["_score"]}
+                for x in ranked if x["tone_id"] != card["tone_id"]
+            ][:3],
+        }
+    return {"found": False, "errors": errors[:3], "alternatives": []}
+
+
+def _first_free_slot_after(status: dict, after_block_id: str | None) -> str | None:
+    """The first empty slot of the main lane after a block (or the lane's
+    first one), so pieces land in signal order whatever else is there."""
+    lane = (status.get("chain") or {}).get("chain") or []
+    start = 0
+    if after_block_id:
+        for i, it in enumerate(lane):
+            if it.get("blockId") == after_block_id:
+                start = i + 1
+    for it in lane[start:]:
+        if it.get("kind") == "insert":
+            return it.get("blockId")
+    return None
+
+
+@mcp.tool()
+async def match_song_tone(
+    song: str,
+    components: list[RigComponent],
+    artist: str | None = None,
+    part: str | None = None,
+    reference_pickup: str | None = None,
+    guitar: str | None = None,
+    tone_eq_bands: list[dict] | None = None,
+    gate_threshold_db: float | None = None,
+    replace_chain: bool = True,
+    dry_run: bool = False,
+    preset_name: str | None = None,
+    port: int | None = None,
+) -> dict:
+    """Rebuild a song's guitar tone in the plugin from its reference rig.
+
+    You (the model) supply the rig the guitarist used for that part:
+    `components` in any order (pedals, amp, cab, room; skip delay/modulation/
+    reverb, which NAM cannot capture) and `reference_pickup` (e.g. 'neck
+    single', 'bridge humbucker'). This tool searches TONE3000 for each piece
+    (NAM A2 only), picks the best-matching tone and variant, and, unless
+    dry_run, clears the chain (replace_chain), loads the pieces in signal
+    order, applies gains/EQ, and compensates for the player's `guitar`
+    (e.g. 'Strat HSS'; default: env T3K_GUITAR) with a pre-EQ and input trim
+    on the first block when its pickups differ from the reference.
+    tone_eq_bands goes on the last block (post EQ) for the overall voicing.
+    gate_threshold_db turns the noise gate on. preset_name saves the result.
+    Everything is undoable. Returns what was chosen, alternatives, and which
+    pickup to play.
+    """
+    player = songmatch.parse_guitar(guitar or os.environ.get("T3K_GUITAR"))
+    pickup = songmatch.plan_pickup(player, reference_pickup)
+    out: dict[str, Any] = {
+        "ok": True,
+        "song": song,
+        "artist": artist,
+        "part": part,
+        "guitar": player.label if player else None,
+        "pickup": pickup.as_dict(),
+        "pieces": [],
+        "warnings": [],
+    }
+
+    # 1. Search every piece.
+    found: list[tuple[RigComponent, dict, dict]] = []
+    # Without a cab in the rig, an amp is best matched by a full-rig capture.
+    has_cab = any(c.role == "cab" for c in components)
+    for c in songmatch.order_components(components):
+        res = await _find_component(c, prefer_gear="amp-cab" if c.role == "amp" and not has_cab else None)
+        piece = {"role": c.role, "gear_name": c.gear_name}
+        if res["found"]:
+            piece.update(chosen=res["chosen"], alternatives=res["alternatives"])
+            found.append((c, res, piece))
+        else:
+            piece["skipped"] = "nothing suitable in the catalog" + (f" ({'; '.join(res['errors'])})" if res["errors"] else "")
+            if not c.optional:
+                out["warnings"].append(f"{c.gear_name}: not found; try other search terms or a tone_id.")
+        out["pieces"].append(piece)
+
+    # A full-rig capture already has its cab.
+    has_full_rig = any(r["chosen"]["gear"] == "amp-cab" for c, r, _ in found if c.role in ("amp", "amp-cab"))
+    if has_full_rig:
+        for entry in [e for e in found if e[0].role == "cab"]:
+            found.remove(entry)
+            entry[2]["skipped"] = "the amp capture already includes a cab"
+    elif any(r["chosen"]["gear"] == "amp" for _, r, _ in found) and not any(c.role == "cab" for c, _, _ in found):
+        out["warnings"].append("Amp head without a cab: add a cab component or it will sound harsh.")
+
+    if not found:
+        out["ok"] = False
+        out["error"] = "No piece of the rig was found on TONE3000."
+        return out
+    if dry_run:
+        out["dry_run"] = True
+        return out
+
+    # 2. Build the chain.
+    try:
+        status = await bridge.call("GET", "/status", port=port)
+        chain = status.get("chain") or {}
+        if replace_chain:
+            if chain.get("stereoEnabled"):
+                await bridge.call("POST", "/set-params", {"stereo": False}, port=port)
+                out["warnings"].append("Stereo chains switched off: the rig is mono.")
+                status = await bridge.call("GET", "/status", port=port)
+                chain = status.get("chain") or {}
+            for key, _ in rig.LANES:
+                for it in chain.get(key) or []:
+                    if it.get("kind") == "tone":
+                        await bridge.call("POST", "/remove-block", {"block_id": it["blockId"]}, port=port)
+
+        loaded: list[tuple[RigComponent, dict, str]] = []
+        prev: str | None = None
+        for c, r, piece in found:
+            status = await bridge.call("GET", "/status", port=port)
+            payload: dict[str, Any] = {"tone": {**r["tone"], "models": [r["model"]]}}
+            slot = _first_free_slot_after(status, prev)
+            if slot:
+                payload["target_insert_id"] = slot
+            if api.token:
+                payload["access_token"] = api.token
+            res = await bridge.call("POST", "/load-tone", payload, port=port)
+            prev = res["block_id"]
+            loaded.append((c, piece, prev))
+
+        # 3. Wait for downloads, then gains and EQ.
+        for i, (c, piece, block_id) in enumerate(loaded):
+            piece["block_id"] = block_id
+            state = await _wait_for_block(block_id, port, timeout_s=45.0)
+            piece["status"] = state.get("status")
+            if state.get("status") == "load_failed":
+                out["warnings"].append(f"{c.gear_name}: download failed (sign in to TONE3000 in the plugin or set T3K_API_KEY).")
+
+            block: dict[str, Any] = {"block_id": block_id}
+            in_db = c.input_gain_db or 0.0
+            bands: list[dict] = list(c.eq_bands or [])
+            pre = None
+            if i == 0 and pickup.bands:
+                in_db += pickup.input_gain_db
+                bands = songmatch.merge_bands(pickup.bands, bands)
+                pre = True
+            if i == len(loaded) - 1 and tone_eq_bands:
+                if pre:
+                    out["warnings"].append("Single-block rig: tone EQ merged into the pickup pre-EQ.")
+                bands = songmatch.merge_bands(bands, tone_eq_bands)
+            if in_db:
+                block["inputGain"] = rig.gain_db_to_norm(in_db)
+            if c.output_gain_db is not None:
+                block["outputGain"] = rig.gain_db_to_norm(c.output_gain_db)
+            if c.mix_percent is not None:
+                block["mix"] = max(0.0, min(1.0, c.mix_percent / 100.0))
+            if bands:
+                block["eq"] = {"enabled": True, "bands": bands, **({"pre": True} if pre else {})}
+            if len(block) > 1:
+                res = await bridge.call("POST", "/set-params", {"blocks": [block]}, port=port)
+                if res.get("failed"):
+                    out["warnings"].append(f"{c.gear_name}: some settings were not applied: {res['failed']}")
+                piece["settings"] = {k: v for k, v in {
+                    "input_gain_db": round(in_db, 2) or None,
+                    "output_gain_db": c.output_gain_db,
+                    "mix_percent": c.mix_percent,
+                    "eq_pre": pre,
+                    "eq_bands": bands or None,
+                }.items() if v is not None}
+
+        if gate_threshold_db is not None:
+            await bridge.call(
+                "POST", "/set-params",
+                {"params": {"gateEnabled": True, "gateThreshold": max(-100.0, min(0.0, gate_threshold_db))}},
+                port=port,
+            )
+        if preset_name:
+            saved = await bridge.call("POST", "/save-preset", {"name": preset_name}, port=port)
+            out["preset"] = saved.get("preset")
+    except BridgeError as e:
+        out["ok"] = False
+        out["error"] = str(e)
+    return out
+
+
+@mcp.prompt(title="Match a song's guitar tone")
+def song_tone(song: str, artist: str = "", part: str = "", guitar: str = "") -> str:
+    """Rebuild the guitar sound of a song in the TONE3000 plugin."""
+    who = f" by {artist}" if artist else ""
+    which = f", the {part}" if part else ""
+    mine = guitar or os.environ.get("T3K_GUITAR") or "(ask me which guitar I play, if you need it)"
+    return f"""I want the guitar tone of "{song}"{who}{which} in my TONE3000 plugin. My guitar: {mine}.
+
+1. From what you know, work out the reference rig for that exact part: the
+   guitar and pickup used (position and type), drive/fuzz/boost pedals, the
+   amp (and its channel/gain), the cab and speakers. Say how sure you are;
+   if sources disagree, pick the most documented setup. Skip delay,
+   modulation and reverb: NAM captures cannot reproduce them, but name the
+   settings so I can add them elsewhere.
+2. Call match_song_tone with dry_run=true, the rig as components (with good
+   search terms and a variant_hint for gain/channel), reference_pickup,
+   sensible input/output gains, a gate threshold for high-gain tones, and a
+   tone_eq_bands voicing if the record calls for it.
+3. Show me the plan in a few lines: what was found for each piece, which
+   pickup to play, what is missing. If a piece matched poorly, search_tones
+   for better candidates and pass tone_id.
+4. Then call match_song_tone again without dry_run to load it, check
+   get_current_rig, and tell me what to play and what to tweak by ear
+   (gain, EQ) — then offer to save it as a preset named after the song.
+"""
 
 
 # ---------------------------------------------------------------------------
