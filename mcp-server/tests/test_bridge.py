@@ -93,3 +93,15 @@ async def test_no_instances(tmp_path, monkeypatch):
     monkeypatch.setenv("T3K_APP_DATA", str(tmp_path))
     with pytest.raises(BridgeError, match="No running TONE3000 plugin"):
         await BridgeClient().call("GET", "/status")
+
+
+async def test_busy_instance_keeps_its_file(plugin, monkeypatch):
+    port, d = plugin
+    client = BridgeClient(timeout=2)
+
+    async def busy(*args, **kwargs):
+        raise BridgeError("did not answer")
+
+    monkeypatch.setattr(client, "_raw_request", busy)
+    assert await client.live_instances() == []
+    assert (d / f"{port}.json").exists()

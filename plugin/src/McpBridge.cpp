@@ -150,7 +150,16 @@ void McpBridge::writeDiscoveryFile() {
 }
 
 void McpBridge::run() {
+  auto lastCheck = juce::Time::getMillisecondCounter();
   while (!threadShouldExit()) {
+    // Self-heal the discovery file (deleted by hand, by a cleanup, or by a
+    // client that mistook a busy instance for a dead one). Checked between
+    // connections and at least every few seconds via the ready-wait below.
+    if (juce::Time::getMillisecondCounter() - lastCheck > 3000) {
+      lastCheck = juce::Time::getMillisecondCounter();
+      if (!discoveryFile.existsAsFile()) writeDiscoveryFile();
+    }
+    if (listener->waitUntilReady(true, 1000) != 1) continue;
     std::unique_ptr<juce::StreamingSocket> client(listener->waitForNextConnection());
     if (threadShouldExit()) break;
     if (client == nullptr) {

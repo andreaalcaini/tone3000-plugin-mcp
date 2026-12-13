@@ -24,6 +24,10 @@ class BridgeError(RuntimeError):
     pass
 
 
+class _Unreachable(BridgeError):
+    """Connection refused: no instance listens on that port any more."""
+
+
 def app_data_root() -> Path:
     """The plugin's app-data root (mirrors plugin/src/AppData.cpp)."""
     override = os.environ.get("T3K_APP_DATA")
@@ -84,14 +88,25 @@ class BridgeClient:
         self.timeout = timeout
 
     async def _request(self, inst: Instance, method: str, path: str, body: dict | None = None) -> dict:
+        try:
+            return await self._raw_request(inst, method, path, body)
+        except _Unreachable as e:
+            raise BridgeError(str(e)) from e
+
+    async def _raw_request(self, inst: Instance, method: str, path: str, body: dict | None = None) -> dict:
         url = f"http://127.0.0.1:{inst.port}{path}"
         headers = {"Authorization": f"Bearer {inst.token}"}
         # Never route loopback traffic through a corporate/system proxy.
         async with httpx.AsyncClient(timeout=self.timeout, trust_env=False) as client:
             try:
                 r = await client.request(method, url, headers=headers, json=body)
+            except httpx.ConnectError as e:
+                # Nothing listens there any more: the instance is gone.
+                raise _Unreachable(f"plugin at port {inst.port} is not reachable: {e}") from e
             except httpx.TransportError as e:
-                raise BridgeError(f"plugin at port {inst.port} is not reachable: {e}") from e
+                # A timeout or a dropped connection: the plugin may just be
+                # busy (starting up, loading a preset). Not proof it is gone.
+                raise BridgeError(f"plugin at port {inst.port} did not answer: {e}") from e
         try:
             payload = r.json()
         except ValueError:
@@ -106,13 +121,18 @@ class BridgeClient:
         live: list[tuple[Instance, dict]] = []
         for inst in read_instances():
             try:
-                live.append((inst, await self._request(inst, "GET", "/status")))
-            except BridgeError:
+                live.append((inst, await self._raw_request(inst, "GET", "/status")))
+            except _Unreachable:
+                # Only a refused connection proves the instance is gone; a
+                # busy or still-starting plugin keeps its file (the plugin
+                # also rewrites a missing file on its own).
                 stale = discovery_dir() / f"{inst.port}.json"
                 try:
                     stale.unlink()
                 except OSError:
                     pass
+            except BridgeError:
+                continue
         return live
 
     async def resolve(self, port: int | None = None) -> Instance:
