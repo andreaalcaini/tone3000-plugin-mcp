@@ -11,7 +11,7 @@ from typing import Any, Literal
 
 from mcp.server.mcpserver import MCPServer
 
-from . import rig
+from . import practice, rig
 from .api import GEARS, SORTS, ApiError, Tone3000Api
 from .bridge import BridgeClient, BridgeError
 
@@ -421,6 +421,10 @@ async def download_tone(
     except (ApiError, ValueError, OSError) as e:
         return _fail(e)
     return {"ok": True, "folder": str(folder), "files": files}
+
+
+# Daily practice routines (tools in practice.py).
+practice.register(mcp, api, bridge, load_tone)
 
 
 def main() -> None:
