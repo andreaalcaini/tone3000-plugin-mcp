@@ -1393,6 +1393,12 @@ private:
   // thread; written by the UI thread via `setAccessToken`.
   juce::String accessToken;
   mutable juce::CriticalSection accessTokenMutex;
+
+  // Local control bridge for the MCP server (McpBridge.h). Type-erased so
+  // targets built without T3K_MCP_BRIDGE (the DSP tests) never need its
+  // definition; created in the constructor, torn down first in the
+  // destructor.
+  std::shared_ptr<void> mcpBridge;
   
   // Thread pool for background model loading
   juce::ThreadPool loadingThreadPool;

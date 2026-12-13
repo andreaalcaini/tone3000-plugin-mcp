@@ -6,6 +6,9 @@
 #include "AppData.h"
 #include "StageProfiler.h"
 #include "StandaloneStateAutosave.h"
+#if T3K_MCP_BRIDGE
+#include "McpBridge.h"
+#endif
 #include <cmath>
 #include <mutex>
 #include <optional>
@@ -88,6 +91,13 @@ TONE3000Processor::TONE3000Processor()
   // leaked by older builds (both no-ops after the process's first instance).
   cleanLocalModelStash();
   cleanLeakedIrTempFiles();
+
+#if T3K_MCP_BRIDGE
+  // Local control bridge for the MCP server (see McpBridge.h). Opt out with
+  // T3K_MCP_BRIDGE=0 in the environment.
+  if (juce::SystemStats::getEnvironmentVariable("T3K_MCP_BRIDGE", "1") != "0")
+    mcpBridge = std::make_shared<McpBridge>(*this);
+#endif
 
   // Oversampling settings apply through a message-thread bounce (see
   // applyOversamplingSettings); the relays can fire from any thread.
@@ -551,6 +561,8 @@ int TONE3000Processor::namEngineVoiceCount(const std::string& blockId) const {
 }
 
 TONE3000Processor::~TONE3000Processor() {
+  // Stop taking bridge requests before anything below starts tearing down.
+  mcpBridge.reset();
   parameters.removeParameterListener("osEnabled", this);
   parameters.removeParameterListener("osFactor", this);
   for (const auto& paramId : presetParameterIds())

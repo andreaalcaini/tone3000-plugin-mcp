@@ -32,6 +32,11 @@ install, load tones, and use it.
   platform: no browser engine, no web runtime, nothing to install beside the
   plugin (see [`plugin/ui/README.md`](plugin/ui/README.md) and the design
   record in [`plugin/docs/native-ui.md`](plugin/docs/native-ui.md)).
+- **Drive it from Claude (MCP).** A local control bridge in the plugin plus
+  an MCP server ([`mcp-server/`](mcp-server/README.md)) let Claude Desktop or
+  Claude Code search TONE3000 in plain language, load NAM captures and IRs
+  into the running chain, adjust gains, EQ and faceplate controls, and save
+  the rig as a preset.
 
 NAM processing comes from **NeuralAmpModelerCore** (in-tree), resampling from
 **AudioDSPTools** (in-tree), and tone browsing/loading from the
@@ -477,6 +482,7 @@ Debug`.
 | `plugin/`       | C++ plugin: processor, DSP, presets, MIDI mapping; vendors NeuralAmpModelerCore and AudioDSPTools |
 | `plugin/ui/`    | The JUCE UI: views, widgets, services, testbed (see [plugin/ui/README.md](plugin/ui/README.md)) |
 | `plugin/docs/`  | Design docs (UI, spread, oversampling, multi-core, local models, pitch shift, model latency) |
+| `mcp-server/`   | MCP server (Python) that searches TONE3000 and drives the plugin through its local bridge (`plugin/include/McpBridge.h`) |
 | `test/`         | GoogleTest DSP suite + test assets                    |
 | `script/`       | Build, packaging, and install helpers                 |
 | `tools/`        | Maintainer utilities, not built by default (`PresetTool` regenerates the shipped presets) |

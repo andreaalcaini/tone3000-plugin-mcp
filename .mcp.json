@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "tone3000": {
+      "command": "uv",
+      "args": ["run", "--directory", "mcp-server", "tone3000-mcp"],
+      "env": {
+        "T3K_API_KEY": "${T3K_API_KEY}"
+      }
+    }
+  }
+}
