@@ -159,6 +159,11 @@ public:
   virtual void startAutoOffset() = 0;
   virtual void cancelAutoOffset() = 0;
   virtual juce::var pollAutoOffset() = 0;
+  // Preset volume leveling (machine-wide). Status: { enabled, state:
+  // "off"|"learning"|"locked", trimDb, progress, targetLufs }.
+  virtual juce::var getPresetLevelStatus() = 0;
+  virtual void setPresetLevelEnabled(bool enabled) = 0;
+  virtual void relearnPresetLevel() = 0;
 
   // Take recorder (record and listen back; TakeRecorder.h). saveTake writes
   // the buffered playing as a take off the message thread and calls `done`

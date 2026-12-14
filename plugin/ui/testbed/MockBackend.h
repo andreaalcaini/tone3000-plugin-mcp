@@ -138,6 +138,18 @@ public:
   void startAutoBalance() override {}
   void cancelAutoBalance() override {}
   juce::var pollAutoBalance() override { return autoMeasure_; }
+  juce::var getPresetLevelStatus() override {
+    auto* o = new juce::DynamicObject();
+    o->setProperty("enabled", presetLevelEnabled_);
+    o->setProperty("state", presetLevelEnabled_ ? "locked" : "off");
+    o->setProperty("trimDb", -3.5);
+    o->setProperty("progress", 1.0);
+    o->setProperty("targetLufs", -18.0);
+    return juce::var(o);
+  }
+  void setPresetLevelEnabled(bool enabled) override { presetLevelEnabled_ = enabled; }
+  void relearnPresetLevel() override {}
+  bool presetLevelEnabled_ = true;
   void startAutoOffset() override {}
   void cancelAutoOffset() override {}
   juce::var pollAutoOffset() override { return autoMeasure_; }

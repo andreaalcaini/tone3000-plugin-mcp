@@ -33,6 +33,14 @@ public:
 
 private:
   class DbuField;
+  // Refreshes the leveling status line while the page exists.
+  struct PresetLevelPoll : juce::Timer {
+    explicit PresetLevelPoll(PluginSettingsPage& p) : page(p) { startTimerHz(4); }
+    void timerCallback() override {
+      if (page.isShowing()) page.syncPresetLevel();
+    }
+    PluginSettingsPage& page;
+  };
 
   void prefChanged(const juce::String& key) override;
   void chainChanged(const ChainState& state) override;
@@ -40,6 +48,7 @@ private:
   void syncPrefs();
   void syncParams();
   void syncFooter();
+  void syncPresetLevel();
   // Settings-page parameter edits also become the machine-wide default.
   void rememberMachineDefault(const ParamBinding& param);
   void setAndRemember(ParamBinding& param, float normalised);
@@ -75,6 +84,12 @@ private:
   ToggleRow oversampling_;
   FormLabel rateLabel_;
   SelectField osRate_{"Oversampling rate"};
+  ToggleRow presetLevel_;
+  Paragraph presetLevelStatus_;
+  FormButton relearnLevel_;
+  FormBox relearnLevelBox_;
+  juce::String presetLevelText_;
+  std::unique_ptr<PresetLevelPoll> presetLevelPoll_;
   ToggleRow multiCore_;
 
   FieldRow midi_;

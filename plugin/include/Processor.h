@@ -34,6 +34,7 @@
 #include "PracticeMeter.h"
 #include "StereoOffset.h"
 #include "PresetManager.h"
+#include "PresetLevel.h"
 #include "TunerDetector.h"
 #include "SmartTuner.h"
 
@@ -625,6 +626,29 @@ public:
   void startAutoOffset();
   void cancelAutoOffset();
   juce::var pollAutoOffset();  // { state: "idle"|"listening"|"done"|"timeout", matchedMs?, polarityFlipped?, progress? }
+
+  // Preset volume leveling (PresetLevel.h, ProcessorLevel.cpp): every rig
+  // plays at one loudness, so switching presets never jumps the volume. A
+  // rig's trim is learned once from a few seconds of playing, then held and
+  // carried by the chain snapshot (presets, undo, DAW state) and, for
+  // presets saved before they were learned, by a small per-preset store
+  // beside the presets. Machine-wide on/off (a listening preference, like
+  // multi-core); `persist` = false keeps tests off the settings file.
+  bool isPresetLevelEnabled() const { return presetLevel.enabled(); }
+  void setPresetLevelEnabled(bool enabled, bool persist = true);
+  // Forget the current rig's trim and learn it again from the next few
+  // seconds of playing.
+  void relearnPresetLevel();
+  // { enabled, state: "off"|"learning"|"locked", trimDb, progress (0..1), targetLufs }
+  juce::var getPresetLevelStatus() const;
+  // The message-thread housekeeping a timer runs 4x a second: notices tone
+  // changes (relearn) and records finished learns. Public for the tests,
+  // which pump it by hand.
+  void presetLevelTick();
+  juce::File presetLevelStoreFile() const;
+  // Tests: new processors start with leveling off (their level assertions
+  // predate it); a test that wants it turns it on with persist = false.
+  static void disablePresetLevelForTesting();
 
   // Location of the on-disk diagnostic log. Single source of truth shared by the
   // FileLogger setup and the UI's "copy/reveal logs" actions so they never drift.
@@ -1768,6 +1792,29 @@ private:
   // matrix is the identity and the image stage skips the mix loop entirely;
   // the fold configuration is never the identity, so it always runs.
   juce::SmoothedValue<float> imageGainLtoL, imageGainLtoR, imageGainRtoL, imageGainRtoR;
+
+  // Preset volume leveling (see the public API above). The DSP stage runs at
+  // the host rate after the tone stack, before the output knob. The rest is
+  // message-thread state guarded by chainMutex: the tone signature the
+  // current trim belongs to (which models sit where; gains and power are
+  // deliberately not part of it, a solo boost must stay a boost), the
+  // preset the trim is recorded under (cleared by any tone change), and
+  // trims learned this session per signature, so auditions and A/B swaps
+  // don't relearn.
+  PresetLevel presetLevel;
+  juce::String presetLevelSignature;
+  juce::String presetLevelPresetId;
+  std::uint32_t presetLevelSeenLearned = 0;
+  std::map<juce::String, float> presetLevelCache;
+  std::unique_ptr<juce::Timer> presetLevelTimer;
+  juce::String presetLevelChainSignature() const;  // caller holds chainMutex
+  // Caller holds chainMutex. Restore paths: adopt the snapshot's trim (or
+  // learn); presets: then prefer the per-preset store.
+  void presetLevelRestored(const juce::ValueTree& snapshot);
+  void presetLevelPresetApplied(const juce::String& presetId);
+  void presetLevelPresetSaved(const juce::String& presetId);
+  void writePresetLevel(juce::ValueTree& snapshot) const;  // caller holds chainMutex
+  void initPresetLevel();
 
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(TONE3000Processor)
 };

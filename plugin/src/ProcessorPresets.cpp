@@ -117,6 +117,7 @@ juce::var TONE3000Processor::savePreset(const juce::String& rawName) {
   if (info.id.isEmpty())
     return {};
 
+  presetLevelPresetSaved(info.id);
   setActivePreset(info.id, info.name);
   // The list gained/renamed an entry and the active program index may have
   // moved with it: refresh host program names and displays.
@@ -354,6 +355,7 @@ void TONE3000Processor::applyPreset(const juce::String& presetId, const juce::Va
     activePresetId = presetId;
     activePresetName = preset.getProperty("name").toString();
     pendingPresetId.clear();
+    presetLevelPresetApplied(presetId);
   }
   retired.clear();
 

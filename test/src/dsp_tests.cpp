@@ -868,6 +868,8 @@ int main(int argc, char** argv) {
   // defaults, whatever calibration/oversampling the developer's own
   // machine-wide settings file holds.
   TONE3000Processor::disableMachineDefaultParametersForTesting();
+  // Same for preset volume leveling: off unless a test turns it on.
+  TONE3000Processor::disablePresetLevelForTesting();
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
 }

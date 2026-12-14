@@ -113,6 +113,9 @@ public:
   void startAutoBalance() override;
   void cancelAutoBalance() override;
   juce::var pollAutoBalance() override;
+  juce::var getPresetLevelStatus() override;
+  void setPresetLevelEnabled(bool enabled) override;
+  void relearnPresetLevel() override;
   void startAutoOffset() override;
   void cancelAutoOffset() override;
   juce::var pollAutoOffset() override;

@@ -291,6 +291,9 @@ juce::var ProcessorBackend::getSmartTunerAlert() { return processor_.getSmartTun
 void ProcessorBackend::startAutoBalance() { processor_.startAutoBalance(); }
 void ProcessorBackend::cancelAutoBalance() { processor_.cancelAutoBalance(); }
 juce::var ProcessorBackend::pollAutoBalance() { return processor_.pollAutoBalance(); }
+juce::var ProcessorBackend::getPresetLevelStatus() { return processor_.getPresetLevelStatus(); }
+void ProcessorBackend::setPresetLevelEnabled(bool enabled) { processor_.setPresetLevelEnabled(enabled); }
+void ProcessorBackend::relearnPresetLevel() { processor_.relearnPresetLevel(); }
 void ProcessorBackend::startAutoOffset() { processor_.startAutoOffset(); }
 void ProcessorBackend::cancelAutoOffset() { processor_.cancelAutoOffset(); }
 juce::var ProcessorBackend::pollAutoOffset() { return processor_.pollAutoOffset(); }

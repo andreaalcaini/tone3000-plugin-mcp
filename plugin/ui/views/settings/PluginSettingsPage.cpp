@@ -126,6 +126,12 @@ PluginSettingsPage::PluginSettingsPage(Services& services)
                           "level between them."),
       oversampling_("Oversampling", "Reduces aliasing. Higher rates improve quality but use more CPU."),
       rateLabel_("Rate", form::kBodyPx, false, theme::kMuted),
+      presetLevel_("Preset Volume Leveling",
+                   "Every preset plays at the same volume, so switching presets never jumps in your ears. Each "
+                   "rig's level is learned from a few seconds of your playing, then saved with it."),
+      presetLevelStatus_(juce::String(), form::kSmallPx),
+      relearnLevel_("Relearn level", FormButton::text(form::kBodyPx, false, theme::kLinkBlue)),
+      relearnLevelBox_(relearnLevel_, static_cast<float>(relearnLevel_.preferredHeight())),
       multiCore_("Multi-Core Processing",
                  "Spreads the work across CPU cores for more headroom: stereo chains process in parallel, and "
                  "oversampled NAM models split across cores. Doesn't change the sound."),
@@ -199,6 +205,23 @@ PluginSettingsPage::PluginSettingsPage(Services& services)
   oversampling_.onChange = [this](bool on) { setAndRemember(osEnabledParam_, on ? 1.0f : 0.0f); };
   add(processing_, oversampling_);
 
+  // Preset volume leveling: machine-wide, like multi-core; the status line
+  // follows the current rig's learn while the page is open.
+  presetLevel_.content().setGap(form::kControlGap);
+  presetLevel_.content().add(presetLevelStatus_);
+  presetLevel_.content().add(relearnLevelBox_);
+  presetLevel_.onChange = [this](bool on) {
+    services_.backend.setPresetLevelEnabled(on);
+    syncPresetLevel();
+  };
+  relearnLevel_.onClick = [this] {
+    services_.backend.relearnPresetLevel();
+    syncPresetLevel();
+  };
+  add(processing_, presetLevel_);
+  syncPresetLevel();
+  presetLevelPoll_ = std::make_unique<PresetLevelPoll>(*this);
+
   // Multi-core.
   multiCore_.onChange = [this](bool on) { services_.chain.setMultiCore(on); };
   add(processing_, multiCore_);
@@ -263,6 +286,7 @@ PluginSettingsPage::PluginSettingsPage(Services& services)
 }
 
 PluginSettingsPage::~PluginSettingsPage() {
+  presetLevelPoll_.reset();
   services_.updates.removeListener(this);
   services_.chain.removeListener(this);
   services_.prefs.removeListener(this);
@@ -309,6 +333,25 @@ void PluginSettingsPage::syncParams() {
   oversampling_.setExpanded(os);
   if (auto* p = services_.backend.parameter("osFactor"))
     osRate_.setValue(juce::String(juce::roundToInt(p->convertFrom0to1(osFactorParam_.normalised()))));
+}
+
+void PluginSettingsPage::syncPresetLevel() {
+  const auto status = services_.backend.getPresetLevelStatus();
+  const bool on = static_cast<bool>(status["enabled"]);
+  presetLevel_.setValue(on);
+  presetLevel_.setExpanded(on);
+  const auto state = status["state"].toString();
+  const double trim = static_cast<double>(status["trimDb"]);
+  juce::String text;
+  if (state == "learning")
+    text = "Learning this rig's level: keep playing (" +
+           juce::String(juce::roundToInt(100.0 * static_cast<double>(status["progress"]))) + "%).";
+  else if (state == "locked")
+    text = "This rig is leveled (" + juce::String(trim >= 0 ? "+" : "") + juce::String(trim, 1) + " dB).";
+  if (text != presetLevelText_) {
+    presetLevelText_ = text;
+    presetLevelStatus_.setText(text);
+  }
 }
 
 void PluginSettingsPage::chainChanged(const ChainState& state) {
