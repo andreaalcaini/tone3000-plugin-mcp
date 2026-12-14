@@ -48,6 +48,8 @@ constexpr SliderDefault kSliders[] = {
     // Off (top), the 30 ms buffer (second of four detents), Mix fully shifted.
     {"pitchSemitones", 0.5f},    {"pitchTonality", 1.0f},  {"pitchWindow", 1.0f / 3.0f},
     {"pitchMix", 1.0f},
+    // Night mode: -18 dB ceiling on its -40..-6 dB map, squash at half.
+    {"nightCeiling", 22.0f / 34.0f}, {"nightSquash", 0.5f},
 };
 struct ToggleDefault {
   const char* id;
@@ -63,6 +65,7 @@ constexpr ToggleDefault kToggles[] = {
     {"chainInvertLeft", false},        {"chainInvertRight", false},
     {"gateEnabled", true},             {"toneEqEnabled", true},
     {"pitchEnabled", false},           {"pitchStep", true},
+    {"nightEnabled", false},           {"nightHeadphone", true},
     {"calibrateInput", false},         {"osEnabled", false},
 };
 

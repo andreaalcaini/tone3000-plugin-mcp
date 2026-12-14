@@ -29,6 +29,8 @@ const std::vector<MappableTarget>& mappableTargets() {
         {"pitchTonality", "Pitch Tonality", "Pitch Shift", K::continuous},
         {"pitchMix", "Pitch Mix", "Pitch Shift", K::continuous},
         {"toneEqEnabled", "Tone Stack Power", "Tone Stack", K::toggle},
+        {"nightEnabled", "Night Mode", "Night Mode", K::toggle},
+        {"nightCeiling", "Night Ceiling", "Night Mode", K::continuous},
         {"toneBass", "Bass", "Tone Stack", K::continuous},
         {"toneMid", "Mid", "Tone Stack", K::continuous},
         {"toneTreble", "Treble", "Tone Stack", K::continuous},

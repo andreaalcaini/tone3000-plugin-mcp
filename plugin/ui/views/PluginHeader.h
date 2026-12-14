@@ -1,5 +1,5 @@
 // Full-width top bar (port of PluginHeader.tsx): logo, preset controls,
-// stereo toggle, tuner, undo/redo and the account menu.
+// stereo toggle, tuner, night mode, undo/redo and the account menu.
 #pragma once
 
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -8,6 +8,7 @@
 #include "PresetBar.h"
 #include "StereoModeToggle.h"
 #include "core/Design.h"
+#include "services/ParamBinding.h"
 #include "services/Services.h"
 #include "widgets/IconButton.h"
 #include "widgets/AccessibleGroup.h"
@@ -42,6 +43,7 @@ private:
   // Signed in / out, or the identity refreshed: the account pill's menu
   // and avatar follow the session.
   void sessionChanged() override;
+  void syncNight();
 
   Services& services_;
   juce::String avatarUrl_;
@@ -49,6 +51,9 @@ private:
   PresetBar presetBar_;
   StereoModeToggle stereo_;
   IconButton tuner_;
+  // Night mode (NightMode.h): lit with the highlight fill while on.
+  IconButton night_;
+  ParamBinding nightEnabled_;
   IconButton undo_{Icon::Undo2, 28};
   IconButton redo_{Icon::Redo2, 28};
   AccountMenu account_;

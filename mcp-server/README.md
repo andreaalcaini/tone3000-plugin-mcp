@@ -85,6 +85,7 @@ Environment variables: `T3K_API_KEY` (secret key or access token),
 | `load_local_file` | Load a local `.nam`/`.wav` or a folder of them |
 | `set_block` | Bypass, input/output gain (dB), mix, normalize, NAM size, 6-band EQ |
 | `set_faceplate` | Global parameters: gate, tone stack, levels, spread, oversampling, ... |
+| `night_mode` | Headphone night mode: crossfeed + softer treble, soft compression, hard output ceiling (dBFS). Reports lanes with no cab |
 | `set_stereo`, `remove_block`, `undo`, `redo` | Chain editing |
 | `save_preset`, `list_presets`, `load_preset` | `.t3kpreset` presets in the plugin's presets folder |
 | `download_tone` | Save a tone's `.nam`/`.wav` files to a folder, no plugin needed |
@@ -100,6 +101,7 @@ JSON over HTTP/1.1 on `127.0.0.1:<port>`, header `Authorization: Bearer <token>`
 | `POST /load-tone` | `{ tone, target_insert_id?, replace_block_id?, side?, access_token? }` (`tone.models[0]` is the model loaded) | `{ block_id }` |
 | `POST /load-local` | `{ path, target_insert_id? }` | `{ block_id }` |
 | `POST /set-params` | `{ params?: {id: value}, stereo?: bool, blocks?: [{ block_id, enabled?, normalize?, inputGain?, outputGain?, mix?, slimSize?, irStereo?, eq?: {enabled?, pre?, reset?, bands?: [{index, type, freqHz, gainDb, q}]} }] }` | `{ applied, failed }` |
+| `POST /night-mode` | `{ enabled?, ceiling_db? (-40..-6), squash? (0..1), headphone? }` | `{ night: { enabled, ceiling_db, squash, headphone, gain_reduction_db } }` |
 | `POST /remove-block` | `{ block_id }` | |
 | `POST /save-preset` | `{ name }` | `{ preset: {id, name}, folder }` |
 | `POST /load-preset` | `{ id }` | |

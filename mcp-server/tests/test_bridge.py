@@ -50,6 +50,8 @@ class FakePlugin(BaseHTTPRequestHandler):
         FakePlugin.calls.append((self.path, body))
         if self.path == "/load-tone":
             self._reply(200, {"ok": True, "block_id": "new-block"})
+        elif self.path == "/night-mode":
+            self._reply(200, {"ok": True, "night": {"enabled": body.get("enabled"), "ceiling_db": body.get("ceiling_db", -18.0)}})
         else:
             self._reply(400, {"ok": False, "error": "nope"})
 
@@ -105,3 +107,15 @@ async def test_busy_instance_keeps_its_file(plugin, monkeypatch):
     monkeypatch.setattr(client, "_raw_request", busy)
     assert await client.live_instances() == []
     assert (d / f"{port}.json").exists()
+
+
+async def test_night_mode_tool(plugin, monkeypatch):
+    from tone3000_mcp import server
+
+    monkeypatch.setattr(server, "bridge", BridgeClient(timeout=2))
+    out = await server.night_mode(enabled=True, ceiling_db=-24)
+    assert out["ok"] is True
+    assert FakePlugin.calls[-1] == ("/night-mode", {"enabled": True, "ceiling_db": -24})
+    assert out["night_mode"]["ceiling_db"] == -24
+    # The fake rig is empty: nothing to put a cab behind.
+    assert out["has_cab"] is True and "advice" not in out

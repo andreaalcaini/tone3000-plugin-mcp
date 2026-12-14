@@ -26,6 +26,7 @@
 //   POST /load-tone     { tone, target_insert_id?, replace_block_id?, side?, access_token? }
 //   POST /load-local    { path, target_insert_id? }
 //   POST /set-params    { params?: {id: value}, blocks?: [...], stereo?: bool }
+//   POST /night-mode    { enabled?, ceiling_db?, squash?, headphone? }
 //   POST /remove-block  { block_id }
 //   POST /save-preset   { name }
 //   POST /load-preset   { id }
@@ -73,6 +74,7 @@ private:
 
   juce::var statusPayload();
   juce::var parameterList();
+  juce::var nightPayload();
   Response setParams(const juce::var& body);
 
   TONE3000Processor& processor;
