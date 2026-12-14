@@ -8,6 +8,10 @@ namespace t3k::ui::custom_icons {
 inline constexpr const char* kTuningFork =
     R"svg(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v7a4 4 0 0 0 8 0V3"/><line x1="12" y1="14" x2="12" y2="21"/></svg>)svg";
 
+// Record: a ring around a filled dot (the header's Save Take button).
+inline constexpr const char* kRecord =
+    R"svg(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="5" fill="#ffffff" stroke="none"/></svg>)svg";
+
 // Two overlapping 12px circles for the stereo segment (StereoModeToggle.tsx,
 // size 12: r = 6, overlap = 5.4).
 inline constexpr const char* kStereoCircles =

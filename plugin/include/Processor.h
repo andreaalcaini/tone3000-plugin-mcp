@@ -28,6 +28,7 @@
 #include "PitchShift.h"
 #include "ImageGains.h"
 #include "Spread.h"
+#include "TakeRecorder.h"
 #include "MergeMixer.h"
 #include "StereoOffset.h"
 #include "PresetManager.h"
@@ -552,6 +553,13 @@ public:
   // (pre-gain, pre-gate) input so gating never starves the pitch detector.
   // Closing the tuner also clears the mute, so the output can't stay silenced
   // once the screen that offers the toggle is gone.
+  // Record and listen back (TakeRecorder.h): the last few minutes of
+  // playing, dry and processed, saved as a take on demand.
+  TakeRecorder& getTakeRecorder() { return takeRecorder; }
+  // What was playing, for a take's sidecar: preset, each lane's tones and
+  // models, faceplate settings. Message thread.
+  juce::var takeRigSnapshot() const;
+
   void setTunerEnabled(bool enabled) {
     tuner.setEnabled(enabled);
     if (!enabled) tunerMuted.store(false);
@@ -1626,6 +1634,9 @@ private:
 
   // Tuner pitch detection (fed from processBlock when enabled)
   TunerDetector tuner;
+
+  // Rolling capture of the input (dry) and output (wet) for saved takes.
+  TakeRecorder takeRecorder;
 
   // Auto balance measurement state.
   // Lock-free audio↔message thread handshake. The audio thread only touches
