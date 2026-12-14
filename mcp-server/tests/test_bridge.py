@@ -119,3 +119,13 @@ async def test_night_mode_tool(plugin, monkeypatch):
     assert out["night_mode"]["ceiling_db"] == -24
     # The fake rig is empty: nothing to put a cab behind.
     assert out["has_cab"] is True and "advice" not in out
+
+
+def test_default_port_from_environment(monkeypatch):
+    monkeypatch.setenv("T3K_BRIDGE_PORT", "43002")
+    assert bridge_mod.default_port() == 43002
+    for bad in ("", "abc", "0", "-1"):
+        monkeypatch.setenv("T3K_BRIDGE_PORT", bad)
+        assert bridge_mod.default_port() is None
+    monkeypatch.delenv("T3K_BRIDGE_PORT")
+    assert bridge_mod.default_port() is None

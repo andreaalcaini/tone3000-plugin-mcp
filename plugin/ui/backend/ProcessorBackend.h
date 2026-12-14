@@ -118,6 +118,7 @@ public:
   juce::var pollAutoOffset() override;
 
   juce::String pluginVersion() override;
+  int controlBridgePort() override;
   juce::String uniqueDeviceId() override;
   void setAccessToken(const juce::String& token) override;
   void copyToClipboard(const juce::String& text) override;

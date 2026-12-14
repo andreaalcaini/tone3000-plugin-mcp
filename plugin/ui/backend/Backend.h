@@ -172,6 +172,9 @@ public:
 
   // Misc
   virtual juce::String pluginVersion() = 0;
+  // The processor's MCP control bridge port (the Assistant's MCP server
+  // drives this instance through it); 0 when there is none.
+  virtual int controlBridgePort() { return 0; }
   virtual juce::String uniqueDeviceId() = 0;
   // Bearer token for native model downloads (kept in sync by ToneSession).
   virtual void setAccessToken(const juce::String& token) = 0;

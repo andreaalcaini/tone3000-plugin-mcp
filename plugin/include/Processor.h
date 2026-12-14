@@ -252,6 +252,9 @@ public:
   // because the new TONE3000 model_url endpoints reject anonymous requests.
   void setAccessToken(const juce::String& token);
   juce::String getAccessToken() const;
+  // The MCP control bridge's port (McpBridge.h); 0 when the bridge is off
+  // or could not bind. The in-plugin Assistant pins its MCP server to it.
+  int getMcpBridgePort() const;
   
   // Background loading (called by thread pool jobs)
   void loadToneInBackground(const std::string& blockId, int firstModelId,

@@ -592,6 +592,13 @@ int TONE3000Processor::namEngineVoiceCount(const std::string& blockId) const {
   return 0;
 }
 
+int TONE3000Processor::getMcpBridgePort() const {
+#if T3K_MCP_BRIDGE
+  if (mcpBridge != nullptr) return static_cast<McpBridge*>(mcpBridge.get())->getPort();
+#endif
+  return 0;
+}
+
 TONE3000Processor::~TONE3000Processor() {
   // Stop taking bridge requests before anything below starts tearing down.
   mcpBridge.reset();
