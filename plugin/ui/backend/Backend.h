@@ -160,6 +160,16 @@ public:
   virtual void cancelAutoOffset() = 0;
   virtual juce::var pollAutoOffset() = 0;
 
+  // Take recorder (record and listen back; TakeRecorder.h). saveTake writes
+  // the buffered playing as a take off the message thread and calls `done`
+  // back on it with the result ({ ok, seconds, wav, ... } or { ok: false,
+  // error }). Defaults: no recorder (test doubles).
+  virtual bool takeRecorderEnabled() { return false; }
+  virtual void setTakeRecorderEnabled(bool) {}
+  virtual void saveTake(std::function<void(juce::var)> done) {
+    if (done) done(juce::var());
+  }
+
   // Misc
   virtual juce::String pluginVersion() = 0;
   virtual juce::String uniqueDeviceId() = 0;

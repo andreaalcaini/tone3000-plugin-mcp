@@ -64,6 +64,7 @@ target_sources(DspTests PRIVATE
     src/tuner_mute_tests.cpp
     src/tuner_tests.cpp
     src/smart_tuner_tests.cpp
+    src/take_recorder_tests.cpp
     src/worker_pool_tests.cpp
     # Compiled straight from the plugin tree so the tests exercise the real
     # processor, not a copy. GUI sources are excluded; HEADLESS=1 below
@@ -96,6 +97,7 @@ target_sources(DspTests PRIVATE
     ../plugin/src/StereoOffset.cpp
     ../plugin/src/TunerDetector.cpp
     ../plugin/src/SmartTuner.cpp
+    ../plugin/src/TakeRecorder.cpp
 )
 
 target_include_directories(DspTests PRIVATE

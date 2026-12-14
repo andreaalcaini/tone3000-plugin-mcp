@@ -38,6 +38,9 @@
 //   POST /snapshot/recall  { slot }
 //   POST /snapshot/clear   { slot }
 //   POST /snapshot/rename  { slot, name }
+//   GET  /takes         take recorder state + saved takes, newest first
+//   POST /takes/save    { seconds?, name? }  save the last N seconds as a take
+//   POST /recorder      { enabled?, seconds? }  switch the take recorder / set its length
 #pragma once
 
 #include <juce_core/juce_core.h>
@@ -77,6 +80,11 @@ private:
   void serve(juce::StreamingSocket& client);
   Response dispatchOnMessageThread(const juce::String& method, const juce::String& path,
                                    const juce::var& body);
+  Response runOnMessageThread(std::function<Response()> fn);
+  // POST /takes/save: the copy and the WAV writes run on the bridge thread
+  // (only the rig snapshot hops to the message thread), so a long take never
+  // stalls the UI.
+  Response saveTake(const juce::var& body);
   void writeDiscoveryFile();
 
   juce::var statusPayload();

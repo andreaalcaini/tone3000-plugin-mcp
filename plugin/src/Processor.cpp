@@ -93,6 +93,14 @@ TONE3000Processor::TONE3000Processor()
   cleanLocalModelStash();
   cleanLeakedIrTempFiles();
 
+  // Take recorder: on by default in the Standalone (practice at home, keep
+  // the good ideas); off inside a DAW, which records anyway (the MCP bridge
+  // can switch it on). T3K_TAKE_RECORDER=0/1 overrides either way.
+  {
+    const auto env = juce::SystemStats::getEnvironmentVariable("T3K_TAKE_RECORDER", {});
+    takeRecorder.setEnabled(env.isNotEmpty() ? env != "0" : wrapperType == wrapperType_Standalone);
+  }
+
 #if T3K_MCP_BRIDGE
   // Local control bridge for the MCP server (see McpBridge.h). Opt out with
   // T3K_MCP_BRIDGE=0 in the environment.
@@ -926,6 +934,7 @@ void TONE3000Processor::prepareToPlay(double sampleRate, int samplesPerBlock) {
 
   tuner.prepare(sampleRate);
   smartTuner.prepare(sampleRate);
+  takeRecorder.prepare(sampleRate);
 
   // CPU readout: proportion of the callback budget spent in processBlock.
   loadMeasurer.reset(sampleRate, samplesPerBlock);
@@ -2047,6 +2056,10 @@ void TONE3000Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     tuner.pushSamples(buffer.getReadPointer(0), numSamples);
   smartTuner.pushSamples(buffer.getReadPointer(0), numSamples);
 
+  // Take recorder, dry side: the instrument as it arrives (same tap as the
+  // tuner). The processed side is pushed at the very end of the callback.
+  takeRecorder.pushDry(buffer.getReadPointer(0), numSamples);
+
   // Apply the input gain (vectorized).
   for (int ch = 0; ch < numChannels; ++ch)
     buffer.applyGain(ch, 0, numSamples, inputGain);
@@ -2316,6 +2329,53 @@ void TONE3000Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     outputMeterLevelL.store(peakToDb(peakL));
     outputMeterLevelR.store(peakToDb(peakR));
   }
+
+  // Take recorder, processed side: exactly what the player hears.
+  takeRecorder.pushWet(buffer.getReadPointer(0), buffer.getReadPointer(numChannels > 1 ? 1 : 0), numSamples);
+}
+
+// ##################
+// TAKE RECORDER: rig snapshot for a saved take's sidecar
+// ##################
+juce::var TONE3000Processor::takeRigSnapshot() const {
+  const juce::var chain = getChainState(-1);
+  auto* rig = new juce::DynamicObject();
+  if (chain.hasProperty("preset")) rig->setProperty("preset", chain["preset"].getProperty("name", {}));
+  rig->setProperty("stereo", chain.getProperty("stereoEnabled", false));
+
+  juce::Array<juce::var> blocks;
+  const std::pair<const char*, const char*> lanes[] = {
+      {"chainHead", "head"}, {"chain", "left"}, {"chainRight", "right"}, {"chainTail", "tail"}};
+  for (const auto& [key, lane] : lanes) {
+    const auto* items = chain.getProperty(key, {}).getArray();
+    if (items == nullptr) continue;
+    for (const auto& item : *items) {
+      if (item.getProperty("kind", {}).toString() == "insert") continue;
+      const juce::var tone = item.getProperty("tone", {});
+      if (!tone.isObject()) continue;
+      auto* block = new juce::DynamicObject();
+      block->setProperty("lane", lane);
+      block->setProperty("title", tone.getProperty("title", {}));
+      block->setProperty("format", tone.getProperty("format", {}));
+      block->setProperty("gear", tone.getProperty("gear", {}));
+      if (tone.hasProperty("id")) block->setProperty("tone_id", tone["id"]);
+      const juce::var activeModel = item.getProperty("activeModelId", {});
+      if (const auto* models = tone.getProperty("models", {}).getArray())
+        for (const auto& m : *models)
+          if (m.getProperty("id", {}) == activeModel) block->setProperty("model", m.getProperty("name", {}));
+      block->setProperty("enabled", item.getProperty("params", {}).getProperty("enabled", true));
+      blocks.add(juce::var(block));
+    }
+  }
+  rig->setProperty("blocks", blocks);
+
+  auto* faceplate = new juce::DynamicObject();
+  for (auto* p : juce::AudioProcessor::getParameters()) {
+    if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(p))
+      faceplate->setProperty(ranged->getParameterID(), ranged->getCurrentValueAsText());
+  }
+  rig->setProperty("faceplate", juce::var(faceplate));
+  return juce::var(rig);
 }
 
 // ##################

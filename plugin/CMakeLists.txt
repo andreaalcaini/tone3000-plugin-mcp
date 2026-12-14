@@ -406,6 +406,8 @@ target_sources(${PROJECT_NAME}
         src/TunerDetector.cpp
         include/SmartTuner.h
         src/SmartTuner.cpp
+        include/TakeRecorder.h
+        src/TakeRecorder.cpp
         include/PitchShift.h
         src/PitchShift.cpp
 )

@@ -1,5 +1,5 @@
 // Full-width top bar (port of PluginHeader.tsx): logo, preset controls,
-// stereo toggle, tuner, night mode, undo/redo and the account menu.
+// stereo toggle, tuner, night mode, save take, undo/redo and the account menu.
 #pragma once
 
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -57,6 +57,7 @@ private:
   // Night mode (NightMode.h): lit with the highlight fill while on.
   IconButton night_;
   ParamBinding nightEnabled_;
+  IconButton record_;
   IconButton undo_{Icon::Undo2, 28};
   IconButton redo_{Icon::Redo2, 28};
   AccountMenu account_;
@@ -64,6 +65,10 @@ private:
   // readers and the group keys, the preset bar being another.
   a11y::AccessibleGroup tools_{"Toolbar", true};
   bool tunerShown_ = false;
+  bool savingTake_ = false;
+
+  void recordPressed();
+  void refreshRecord();
 };
 
 }  // namespace t3k::ui

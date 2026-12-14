@@ -12,6 +12,10 @@ inline constexpr const char* kTuningFork =
 inline constexpr const char* kMoon =
     R"svg(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>)svg";
 
+// Record: a ring around a filled dot (the header's Save Take button).
+inline constexpr const char* kRecord =
+    R"svg(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="5" fill="#ffffff" stroke="none"/></svg>)svg";
+
 // Two overlapping 12px circles for the stereo segment (StereoModeToggle.tsx,
 // size 12: r = 6, overlap = 5.4).
 inline constexpr const char* kStereoCircles =
