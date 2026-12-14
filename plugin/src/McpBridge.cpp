@@ -271,6 +271,11 @@ McpBridge::Response McpBridge::handle(const juce::String& method, const juce::St
 
   if (method == "GET" && path == "/presets") return {200, processor.getPresetList()};
 
+  if (path == "/smart-tuner" || path.startsWith("/smart-tuner/")) {
+    auto reply = processor.getSmartTuner().handleRequest(method, path, body);
+    return {reply.status, reply.body};
+  }
+
   if (method != "POST") return error(404, "unknown endpoint " + method + " " + path);
 
   if (path == "/load-tone") {

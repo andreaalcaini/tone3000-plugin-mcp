@@ -102,6 +102,7 @@ TONE3000Processor::TONE3000Processor()
   if (juce::SystemStats::getEnvironmentVariable("T3K_PRACTICE_LOG", "1") != "0")
     practiceLog = std::make_shared<PracticeLog>(*this);
 #endif
+  smartTuner.start();
 
   // Oversampling settings apply through a message-thread bounce (see
   // applyOversamplingSettings); the relays can fire from any thread.
@@ -905,6 +906,7 @@ void TONE3000Processor::prepareToPlay(double sampleRate, int samplesPerBlock) {
   maxBlockSize = samplesPerBlock;
 
   tuner.prepare(sampleRate);
+  smartTuner.prepare(sampleRate);
 
   // CPU readout: proportion of the callback budget spent in processBlock.
   loadMeasurer.reset(sampleRate, samplesPerBlock);
@@ -2018,6 +2020,7 @@ void TONE3000Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
   // channels risks phase cancellation.
   if (tuner.isEnabled())
     tuner.pushSamples(buffer.getReadPointer(0), numSamples);
+  smartTuner.pushSamples(buffer.getReadPointer(0), numSamples);
 
   // Apply the input gain (vectorized).
   for (int ch = 0; ch < numChannels; ++ch)

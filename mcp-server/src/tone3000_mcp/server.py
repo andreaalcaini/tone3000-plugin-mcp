@@ -14,7 +14,7 @@ from typing import Any, Literal
 from mcp.server.mcpserver import MCPServer
 from pydantic import BaseModel, Field
 
-from . import diary, practice, rig, songmatch
+from . import diary, practice, rig, smart_tuner, songmatch
 from .api import GEARS, SORTS, ApiError, Tone3000Api
 from .bridge import BridgeClient, BridgeError
 
@@ -827,6 +827,10 @@ async def tone_of_the_day(gear: str | None = None, new_pick: bool = False) -> di
     except OSError:
         pass  # still worth answering
     return {"ok": True, "date": key, **suggestion}
+
+
+# Smart tuner tools (tuning drift, string wear): see smart_tuner.py.
+smart_tuner.register(mcp, bridge)
 
 
 def main() -> None:

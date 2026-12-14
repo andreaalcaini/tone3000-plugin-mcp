@@ -403,6 +403,8 @@ target_sources(${PROJECT_NAME}
         src/NamEngine.cpp
         include/TunerDetector.h
         src/TunerDetector.cpp
+        include/SmartTuner.h
+        src/SmartTuner.cpp
         include/PitchShift.h
         src/PitchShift.cpp
 )

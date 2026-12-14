@@ -18,6 +18,7 @@
 #include "ModelLoads.h"
 #include "Pointer.h"
 #include "PresetStore.h"
+#include "SmartTunerToasts.h"
 #include "Toast.h"
 #include "T3kConfig.h"
 #include "ToneAudition.h"
@@ -67,7 +68,8 @@ public:
         connection(t),
         audition(chain, t),
         loadFlow(chain, connection, t, audition, browser),
-        updates(t, prefs, b.pluginVersion(), updateNotice) {}
+        updates(t, prefs, b.pluginVersion(), updateNotice),
+        smartTunerToasts(b, clock, toast) {}
 
   Backend& backend;
   ToneSession& session;
@@ -95,6 +97,7 @@ public:
   UpdateCheck updates;
   Zoom zoom;
   Pointer pointer;
+  SmartTunerToasts smartTunerToasts;
 };
 
 }  // namespace t3k::ui

@@ -92,6 +92,10 @@ Environment variables: `T3K_API_KEY` (secret key or access token), `T3K_GUITAR` 
 | `practice_stats` | Practice diary: minutes played (today/week/month/year/all), days, sessions, streak, minutes per gear, most played tones, notes |
 | `add_practice_note` | Write a note in the diary, optionally tied to a tone |
 | `tone_of_the_day` | One new tone a day: trending, never played, never suggested before, of a gear that changes daily; same answer all day |
+| `get_tuning_status` | Smart tuner: is the guitar drifting out of tune (overall and per string), and is it time for new strings |
+| `configure_smart_tuner` | Alert threshold (cents), A4 reference, tuning (preset or notes), string-life limits, guitar name, on/off |
+| `log_string_change` | Record new strings (today or a date); played hours restart, the old set goes to the history |
+| `mark_in_tune` | "I just tuned": forget earlier drift readings |
 
 ## Matching a song's tone
 
@@ -179,9 +183,31 @@ JSON over HTTP/1.1 on `127.0.0.1:<port>`, header `Authorization: Bearer <token>`
 | `POST /save-preset` | `{ name }` | `{ preset: {id, name}, folder }` |
 | `POST /load-preset` | `{ id }` | |
 | `POST /undo`, `POST /redo` | | |
+| `GET /smart-tuner` | | `{ listening, paused_reason, settings, drift: {verdict, overall_cents, notes_analyzed, strings: [{string, name, note, cents, samples, out_of_tune}]}, strings: {changed_at, played_hours, days_since_change, status, reasons, hours_left, history}, recent_alerts }` |
+| `POST /smart-tuner` | `{ enabled?, threshold_cents?, reference_hz?, tuning?: preset \| [notes], change_after_hours?, change_after_days?, guitar? }` | status + `applied` |
+| `POST /smart-tuner/strings-changed` | `{ date?: "YYYY-MM-DD", note? }` | status |
+| `POST /smart-tuner/reset` | | status |
 
 Block gains and mix are normalized 0..1 on the wire (gain 0.5 = unity,
 range ±24 dB); the MCP tools take dB and percent.
+
+## Smart tuner
+
+The plugin listens in the background (not only while the tuner screen is
+open) and keeps clean, sustained notes: the attack, bends, vibrato and short
+notes are skipped. The median deviation of recent notes is the overall
+drift; notes on the pitch of an open string give a per-string estimate
+(finger pressure and intonation add a few cents, so the default threshold is
+10 cents). When a string or the whole guitar passes the threshold, the plugin
+shows a toast ("B string 14 cents flat: time to retune"), at most once a
+minute and again after 5 minutes if it is still out. Opening and closing the
+tuner screen counts as retuning.
+
+Played time (input above about -48 dBFS while the smart tuner listens) and
+days since the last logged string change give the string advice: change
+around 100 h or 90 days by default, sooner if the guitar keeps drifting once
+the strings are broken in. Settings and stats live in
+`<app-data>/smart-tuner.json`, shared by every instance.
 
 ## Development
 
