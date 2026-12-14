@@ -24,6 +24,8 @@ public:
 
   // Flash a message; auto-dismisses after a moment.
   void show(const juce::String& message) { set(message, kShowMs); }
+  // Flash a message for longer (alerts the player should not miss).
+  void showFor(const juce::String& message, int ms) { set(message, ms); }
   // Pin a message until the next show/clear (auto-measure "Listening").
   void pin(const juce::String& message) { set(message, 0); }
   // Take a pinned message down with no follow-up (cancel, timeout).

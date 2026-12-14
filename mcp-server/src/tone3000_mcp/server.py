@@ -11,7 +11,7 @@ from typing import Any, Literal
 
 from mcp.server.mcpserver import MCPServer
 
-from . import rig
+from . import rig, smart_tuner
 from .api import GEARS, SORTS, ApiError, Tone3000Api
 from .bridge import BridgeClient, BridgeError
 
@@ -421,6 +421,10 @@ async def download_tone(
     except (ApiError, ValueError, OSError) as e:
         return _fail(e)
     return {"ok": True, "folder": str(folder), "files": files}
+
+
+# Smart tuner tools (tuning drift, string wear): see smart_tuner.py.
+smart_tuner.register(mcp, bridge)
 
 
 def main() -> None:

@@ -106,6 +106,7 @@ public:
   void setTunerEnabled(bool enabled) override;
   void setTunerMuted(bool muted) override;
   juce::var getTunerReading() override;
+  juce::var getSmartTunerAlert() override;
   void startAutoBalance() override;
   void cancelAutoBalance() override;
   juce::var pollAutoBalance() override;
