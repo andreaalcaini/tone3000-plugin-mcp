@@ -89,13 +89,13 @@ TONE3000Processor::TONE3000Processor()
   cleanLocalModelStash();
   cleanLeakedIrTempFiles();
 
-  // Preset volume leveling: machine-wide on/off and its housekeeping timer.
-  initPresetLevel();
-
   // Oversampling settings apply through a message-thread bounce (see
   // applyOversamplingSettings); the relays can fire from any thread.
   parameters.addParameterListener("osEnabled", this);
   parameters.addParameterListener("osFactor", this);
+
+  // Preset volume leveling: machine-wide on/off and its housekeeping timer.
+  initPresetLevel();
 
   // The preset-managed faceplate params feed getChainState's atDefault flag,
   // so their changes must reach pollers (see parameterChanged).
@@ -554,11 +554,11 @@ int TONE3000Processor::namEngineVoiceCount(const std::string& blockId) const {
 }
 
 TONE3000Processor::~TONE3000Processor() {
-  presetLevelTimer.reset();
   parameters.removeParameterListener("osEnabled", this);
   parameters.removeParameterListener("osFactor", this);
   for (const auto& paramId : presetParameterIds())
     parameters.removeParameterListener(paramId, this);
+  presetLevelTimer.reset();
   // Stage jobs read the processor and re-arm the async update cancelled
   // below, so they stop first.
   supersedeStagedPreset();
