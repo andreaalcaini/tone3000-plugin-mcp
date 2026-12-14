@@ -29,6 +29,7 @@
 #include "ImageGains.h"
 #include "Spread.h"
 #include "MergeMixer.h"
+#include "PracticeMeter.h"
 #include "StereoOffset.h"
 #include "PresetManager.h"
 #include "TunerDetector.h"
@@ -257,6 +258,10 @@ public:
   // a minimal { revision, unchanged: true } object is returned so the UI's
   // poll loop stays cheap.
   juce::var getChainState(int knownRevision) const;
+
+  // Playing time (input above the noise floor), for the practice diary
+  // (PracticeLog.h).
+  const PracticeMeter& getPracticeMeter() const { return practiceMeter; }
   // Current chain revision, promoting any settled continuous-gesture edit
   // into a real bump first. The UI's ChainStore polls this (an atomic read)
   // and refetches getChainState only when it moved.
@@ -1399,6 +1404,10 @@ private:
   // definition; created in the constructor, torn down first in the
   // destructor.
   std::shared_ptr<void> mcpBridge;
+  // Practice diary writer (PracticeLog.h), same build switch as the bridge.
+  std::shared_ptr<void> practiceLog;
+  // Fed from processBlock with the raw input peak; read by practiceLog.
+  PracticeMeter practiceMeter;
   
   // Thread pool for background model loading
   juce::ThreadPool loadingThreadPool;
