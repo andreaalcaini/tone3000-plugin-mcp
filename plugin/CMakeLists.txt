@@ -408,13 +408,16 @@ target_sources(${PROJECT_NAME}
 )
 
 # Local control bridge for the MCP server (mcp-server/, plugin/include/McpBridge.h).
-# Off on iOS: the app sandbox has no use for a loopback control port.
+# Also builds the practice diary writer (include/PracticeLog.h) the MCP
+# server reads. Off on iOS: the app sandbox has no use for a loopback control port.
 option(T3K_MCP_BRIDGE "Build the localhost control bridge used by the MCP server" ON)
 if (T3K_MCP_BRIDGE AND NOT T3K_IOS)
     target_sources(${PROJECT_NAME}
         PRIVATE
             include/McpBridge.h
             src/McpBridge.cpp
+            include/PracticeLog.h
+            src/PracticeLog.cpp
     )
     target_compile_definitions(${PROJECT_NAME} PRIVATE T3K_MCP_BRIDGE=1)
 endif()

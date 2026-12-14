@@ -7,13 +7,14 @@ import asyncio
 import logging
 import os
 import re
+from datetime import timedelta
 from pathlib import Path
 from typing import Any, Literal
 
 from mcp.server.mcpserver import MCPServer
 from pydantic import BaseModel, Field
 
-from . import practice, rig, songmatch
+from . import diary, practice, rig, songmatch
 from .api import GEARS, SORTS, ApiError, Tone3000Api
 from .bridge import BridgeClient, BridgeError
 
@@ -36,6 +37,12 @@ the reference rig yourself (pedals, amp, cab, the pickup used on that part),
 then call match_song_tone with it: it searches the catalog, loads the chain
 in signal order, sets gains and EQ, and compensates for the player's guitar.
 The prompt song_tone walks through it.
+
+
+Practice diary: the plugin logs how long the player plays and with which
+tones. practice_stats reports it (time per day, streak, sessions, favourite
+tones), add_practice_note keeps a diary note, tone_of_the_day proposes one
+new tone a day (the same one all day) that can then be loaded with load_tone.
 """
 
 # httpx logs every request at INFO; keep stderr for real problems.
@@ -741,6 +748,85 @@ async def download_tone(
 
 # Daily practice routines (tools in practice.py).
 practice.register(mcp, api, bridge, load_tone)
+
+
+# ---------------------------------------------------------------------------
+# Practice diary
+# ---------------------------------------------------------------------------
+
+
+@mcp.tool()
+async def practice_stats(period: Literal["today", "week", "month", "year", "all"] = "week") -> dict:
+    """Practice diary stats from the plugin's playing-time log: total minutes,
+    days played, sessions, streak (days in a row with 5+ minutes), minutes
+    per gear type, most played tones (with variants), per-day minutes
+    (week/month) and diary notes. Playing time counts only while the
+    plugin hears the guitar. week = the last 7 days including today."""
+    try:
+        return {"ok": True, **diary.summarize(period)}
+    except OSError as e:
+        return _fail(e)
+
+
+@mcp.tool()
+async def add_practice_note(text: str, tone_id: int | None = None) -> dict:
+    """Write a note in the practice diary (what you worked on, a riff, a tone
+    you liked...). tone_id links it to a TONE3000 tone."""
+    if not text.strip():
+        return _fail(ValueError("empty note"))
+    try:
+        return {"ok": True, "note": diary.add_note(text, tone_id)}
+    except OSError as e:
+        return _fail(e)
+
+
+@mcp.tool()
+async def tone_of_the_day(gear: str | None = None, new_pick: bool = False) -> dict:
+    """Today's tone to discover: a trending TONE3000 tone you have never
+    played (per the diary) and that was never suggested before, of a gear
+    type that changes day by day and steps away from what you play most.
+    The same tone is returned all day; new_pick=True draws another one,
+    gear forces a gear type. Load it with load_tone(tone_id)."""
+    if gear is not None and gear not in GEARS:
+        return _fail(ValueError(f"unknown gear {gear!r}; use {list(GEARS)}"))
+    today = diary._now().date()
+    key = today.isoformat()
+    past = diary.load_suggestions()
+    if key in past and not new_pick and (gear is None or past[key].get("tone", {}).get("gear") == gear):
+        return {"ok": True, "date": key, **past[key]}
+
+    try:
+        recent = diary.load_records(today - timedelta(days=30))
+        played = diary.played_tone_ids(diary.load_records())
+    except OSError as e:
+        return _fail(e)
+    exclude = played | {int(s["tone"]["tone_id"]) for s in past.values() if s.get("tone", {}).get("tone_id")}
+    if gear:
+        why = f"A {gear} you have never played."
+    else:
+        gear, why = diary.pick_gear(recent, today)
+
+    pick = None
+    try:
+        for page in (1 + today.toordinal() % 3, 1, 2):
+            payload = await api.search_tones("", gears=[gear], sort="trending", page=page, page_size=25)
+            pick = diary.choose(payload.get("data", []), exclude, today)
+            if pick:
+                break
+        if pick is None:
+            pick = diary.choose((await api.trending()).get("data", []), exclude, today)
+            why = "A trending tone you have never played."
+    except ApiError as e:
+        return _fail(e)
+    if pick is None:
+        return _fail(RuntimeError("no new tone found: you have played or been offered every trending one"))
+
+    suggestion = {"tone": rig.tone_card(pick), "why": why}
+    try:
+        diary.save_suggestion(today, suggestion)
+    except OSError:
+        pass  # still worth answering
+    return {"ok": True, "date": key, **suggestion}
 
 
 def main() -> None:

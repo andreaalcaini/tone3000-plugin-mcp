@@ -8,6 +8,7 @@
 #include "StandaloneStateAutosave.h"
 #if T3K_MCP_BRIDGE
 #include "McpBridge.h"
+#include "PracticeLog.h"
 #endif
 #include <cmath>
 #include <mutex>
@@ -97,6 +98,9 @@ TONE3000Processor::TONE3000Processor()
   // T3K_MCP_BRIDGE=0 in the environment.
   if (juce::SystemStats::getEnvironmentVariable("T3K_MCP_BRIDGE", "1") != "0")
     mcpBridge = std::make_shared<McpBridge>(*this);
+  // Practice diary (see PracticeLog.h). Opt out with T3K_PRACTICE_LOG=0.
+  if (juce::SystemStats::getEnvironmentVariable("T3K_PRACTICE_LOG", "1") != "0")
+    practiceLog = std::make_shared<PracticeLog>(*this);
 #endif
 
   // Oversampling settings apply through a message-thread bounce (see
@@ -563,6 +567,7 @@ int TONE3000Processor::namEngineVoiceCount(const std::string& blockId) const {
 TONE3000Processor::~TONE3000Processor() {
   // Stop taking bridge requests before anything below starts tearing down.
   mcpBridge.reset();
+  practiceLog.reset();
   parameters.removeParameterListener("osEnabled", this);
   parameters.removeParameterListener("osFactor", this);
   for (const auto& paramId : presetParameterIds())
@@ -2005,6 +2010,7 @@ void TONE3000Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     }
     inputMeterLevelL.store(peakToDb(peakL * inputGain));
     inputMeterLevelR.store(peakToDb(peakR * inputGain));
+    practiceMeter.process(std::max(peakL, peakR), numSamples, getSampleRate());
   }
 
   // Feed the tuner from the raw input (pre-gain, pre-gate) while the tuner
