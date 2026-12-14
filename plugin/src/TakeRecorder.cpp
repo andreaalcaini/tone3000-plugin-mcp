@@ -1,6 +1,7 @@
 #include "TakeRecorder.h"
 
 #include <juce_audio_formats/juce_audio_formats.h>
+#include <juce_events/juce_events.h>
 
 #include <algorithm>
 #include <cmath>
@@ -162,8 +163,9 @@ juce::var TakeRecorder::save(const SaveRequest& request) {
   double sr = 0.0;
   {
     const juce::ScopedLock config(configLock);
-    if (!enabled.load() || storage == nullptr)
+    if (!enabled.load())
       return errorVar("the take recorder is off: turn it on first (it only keeps what you play after that)");
+    if (storage == nullptr) return errorVar("no audio yet: the audio device has not started");
     sr = rate.load();
     const int capacity = storage->capacity;
     const juce::int64 head = written.load(std::memory_order_acquire);

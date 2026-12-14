@@ -426,7 +426,6 @@ def analyze(take: Take, max_notes: int = 40) -> dict:
 
     # --- Pitch, notes, key, tuning -----------------------------------------
     f0, aper = _yin(x16, target, hop)
-    act16 = np.repeat(active, max(1, int(round(hop10 / (sr * 0.01) )))) if False else None  # noqa: F841 (kept simple below)
     # Map 10 ms activity frames to the 16 kHz pitch frames (both 10 ms).
     m = min(len(f0), len(active))
     voiced = (f0[:m] > 0) & (aper[:m] < 0.2) & active[:m]
