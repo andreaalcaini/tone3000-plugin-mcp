@@ -105,3 +105,13 @@ async def test_busy_instance_keeps_its_file(plugin, monkeypatch):
     monkeypatch.setattr(client, "_raw_request", busy)
     assert await client.live_instances() == []
     assert (d / f"{port}.json").exists()
+
+
+def test_default_port_from_environment(monkeypatch):
+    monkeypatch.setenv("T3K_BRIDGE_PORT", "43002")
+    assert bridge_mod.default_port() == 43002
+    for bad in ("", "abc", "0", "-1"):
+        monkeypatch.setenv("T3K_BRIDGE_PORT", bad)
+        assert bridge_mod.default_port() is None
+    monkeypatch.delenv("T3K_BRIDGE_PORT")
+    assert bridge_mod.default_port() is None

@@ -16,6 +16,10 @@ constexpr int kGroupGap = 40;  // between header items
 constexpr int kPairGap = 16;   // tight pairs (undo/redo)
 constexpr int kLogoWidth = 160;
 constexpr int kLogoHeight = 24;  // 160 * 32 / 210, rounded like the browser
+
+// Lucide "sparkles" (ISC), the Assistant's button.
+constexpr const char* kSparkles =
+    R"svg(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/><path d="M4 17v2"/><path d="M5 18H3"/></svg>)svg";
 }  // namespace
 
 // The wordmark links to tone3000.com.
@@ -35,7 +39,8 @@ PluginHeader::PluginHeader(Services& services)
     : services_(services),
       logo_(std::make_unique<LogoLink>()),
       presetBar_(services),
-      tuner_(custom_icons::kTuningFork, 28, 18) {
+      tuner_(custom_icons::kTuningFork, 28, 18),
+      assistant_(kSparkles, 28, 18) {
   addAndMakeVisible(*logo_);
   addAndMakeVisible(presetBar_);
 
@@ -50,6 +55,12 @@ PluginHeader::PluginHeader(Services& services)
     if (onToggleTuner) onToggleTuner(!tunerShown_);
   };
   tools_.addAndMakeVisible(tuner_);
+
+  assistant_.setHelpText("Assistant: Ask Claude to find and load a sound for you.");
+  assistant_.onClick = [this] {
+    if (onToggleAssistant) onToggleAssistant();
+  };
+  tools_.addAndMakeVisible(assistant_);
 
   undo_.setHelpText(help::text(help::Key::undo));
   undo_.onClick = [this] {
@@ -79,7 +90,7 @@ PluginHeader::PluginHeader(Services& services)
   presetBar_.setExplicitFocusOrder(2);
   tools_.setExplicitFocusOrder(3);
   int order = 1;
-  for (juce::Component* c : std::initializer_list<juce::Component*>{&stereo_, &tuner_, &undo_, &redo_, &account_})
+  for (juce::Component* c : std::initializer_list<juce::Component*>{&stereo_, &assistant_, &tuner_, &undo_, &redo_, &account_})
     c->setExplicitFocusOrder(order++);
 
   services_.chain.addListener(this);
@@ -87,6 +98,7 @@ PluginHeader::PluginHeader(Services& services)
   sessionChanged();
   chainChanged(services_.chain.state());
   setTunerShown(false);
+  setAssistantShown(false);
   setSize(design::kWidth, kHeight);
 }
 
@@ -111,6 +123,11 @@ void PluginHeader::setTunerShown(bool shown) {
   // Lit + HIGHLIGHT fill while the tuner is up; the icon itself stays white.
   tuner_.setActive(true);
   tuner_.setFillWhenActive(shown);
+}
+
+void PluginHeader::setAssistantShown(bool shown) {
+  assistant_.setActive(true);
+  assistant_.setFillWhenActive(shown);
 }
 
 void PluginHeader::chainChanged(const ChainState& state) {
@@ -145,7 +162,8 @@ void PluginHeader::resized() {
   int x = place(account_, area.getRight()) - kGroupGap;
   x = place(redo_, x) - kPairGap;
   x = place(undo_, x) - kGroupGap;
-  x = place(tuner_, x) - kGroupGap;
+  x = place(tuner_, x) - kPairGap;
+  x = place(assistant_, x) - kGroupGap;
   x = place(stereo_, x) - kGroupGap;
   tools_.fitToChildren();
   place(presetBar_, x);

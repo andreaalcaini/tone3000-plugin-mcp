@@ -44,6 +44,7 @@
 #include "SignInScreen.h"
 #include "ToastView.h"
 #include "TunerView.h"
+#include "assistant/AssistantPanel.h"
 #include "browser/ToneBrowser.h"
 #include "core/DelayedCall.h"
 #include "modals/AudioSearchModal.h"
@@ -95,6 +96,11 @@ public:
   // hides it until the tuner closes.
   void setBrowserShown(bool shown);
   bool browserShown() const { return browser_ != nullptr; }
+  // The Assistant (a chat with Claude) down the right of everything under
+  // the header. Its conversation outlives the panel: it is made on first
+  // open and kept until the editor closes.
+  void setAssistantShown(bool shown);
+  bool assistantShown() const { return assistantPanel_ != nullptr; }
   // The sign-in screen takes the same slot for as long as a sign-in is in
   // flight (it follows the session's AuthFlow), over the browser when that
   // is what started it, so the browser is there again on return.
@@ -197,6 +203,8 @@ private:
   std::unique_ptr<SignInScreen> signIn_;
   std::unique_ptr<TunerView> tuner_;
   std::unique_ptr<SettingsScreen> settings_;
+  std::unique_ptr<AssistantSession> assistant_;
+  std::unique_ptr<AssistantPanel> assistantPanel_;
   Faceplate faceplate_;
   AppBanner banner_;
   juce::Component overlay_;
