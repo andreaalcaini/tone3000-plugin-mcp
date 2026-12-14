@@ -44,14 +44,16 @@ juce::TextLayout layoutText(const juce::String& text, const juce::Font& font, ju
 
 }  // namespace
 
-// The conversation, laid out top to bottom for the viewport's width.
+// The conversation, laid out top to bottom for the viewport's width. Chat
+// text sits in read-only TextEditors, so it can be selected and copied
+// (Ctrl+C, right-click Copy); each reply also has a Copy link under it.
 class AssistantPanel::Transcript : public juce::Component {
 public:
   explicit Transcript(AssistantSession& session) : session_(session) {
-    setInterceptsMouseClicks(true, false);
+    setInterceptsMouseClicks(true, true);
   }
 
-  // Lays out for `width`; returns the height it needs.
+  // Lays out for `width`; returns the height it needs. Call place() next.
   int relayout(int width) {
     items_.clear();
     const float w = static_cast<float>(width - 2 * kPad);
@@ -60,6 +62,9 @@ public:
     const auto small = Fonts::sans(kSmallPx);
 
     const auto& entries = session_.entries();
+    if (editors_.size() > entries.size()) editors_.resize(entries.size());
+    while (editors_.size() < entries.size()) editors_.push_back(nullptr);
+
     if (entries.empty()) {
       Item it;
       it.layout = layoutText(juce::String::fromUTF8(
@@ -81,21 +86,29 @@ public:
       switch (e.kind) {
         case AssistantSession::Entry::Kind::user: {
           const float maxW = w * 0.82f - 24.0f;
-          it.layout = layoutText(e.text, body, theme::kWhite, maxW);
-          const float textW = juce::jmin(maxW, it.layout.getWidth() + 1.0f);
-          // Re-wrap at the width it actually needs, so the bubble hugs it.
-          it.layout = layoutText(e.text, body, theme::kWhite, textW + 1.0f);
-          const float bw = textW + 24.0f, bh = it.layout.getHeight() + 16.0f;
+          const auto measure = layoutText(e.text, body, theme::kWhite, maxW);
+          const float textW = juce::jmin(maxW, measure.getWidth() + 4.0f);
+          auto& ed = editorFor(i, e.text, theme::kWhite);
+          const int textH = textHeight(ed, juce::roundToInt(textW));
+          const float bw = textW + 24.0f, bh = static_cast<float>(textH) + 16.0f;
           it.bubble = {static_cast<float>(kPad) + w - bw, y, bw, bh};
           it.box = it.bubble.reduced(12.0f, 8.0f);
+          it.editor = &ed;
           y += bh;
           break;
         }
-        case AssistantSession::Entry::Kind::assistant:
-          it.layout = layoutText(tidyMarkdown(e.text), body, theme::kWhite, w);
-          it.box = {static_cast<float>(kPad), y, w, it.layout.getHeight()};
-          y += it.layout.getHeight();
+        case AssistantSession::Entry::Kind::assistant: {
+          const auto text = tidyMarkdown(e.text);
+          auto& ed = editorFor(i, text, theme::kWhite);
+          const int textH = textHeight(ed, juce::roundToInt(w));
+          it.box = {static_cast<float>(kPad), y, w, static_cast<float>(textH)};
+          it.editor = &ed;
+          y += static_cast<float>(textH) + 4.0f;
+          it.hint = layoutText(copied_ == it.entry ? "Copied" : "Copy", small, theme::kSubtle, 80.0f);
+          it.copyBox = {static_cast<float>(kPad), y, it.hint.getWidth() + 2.0f, it.hint.getHeight()};
+          y += it.hint.getHeight();
           break;
+        }
         case AssistantSession::Entry::Kind::tool: {
           const bool done = e.status == "completed";
           const bool failed = e.status == "failed" || e.status == "cancelled";
@@ -121,6 +134,8 @@ public:
           break;
         }
       }
+      if (e.kind != AssistantSession::Entry::Kind::user && e.kind != AssistantSession::Entry::Kind::assistant)
+        editors_[i] = nullptr;
       // Tool rows sit close together.
       const bool nextIsTool = i + 1 < entries.size() && entries[i + 1].kind == AssistantSession::Entry::Kind::tool;
       y += (e.kind == AssistantSession::Entry::Kind::tool && nextIsTool) ? 4.0f : static_cast<float>(kGap);
@@ -140,14 +155,20 @@ public:
     return juce::roundToInt(y) + kPad;
   }
 
-  // Pushes the conversation down by `y`, so a short one sits at the bottom.
-  void setOffset(float y) { offset_ = y; }
+  // Pushes the conversation down by `y`, so a short one sits at the bottom,
+  // and puts the text editors in place.
+  void setOffset(float y) {
+    offset_ = y;
+    for (auto& it : items_)
+      if (it.editor != nullptr) it.editor->setBounds(it.box.translated(0.0f, offset_).toNearestInt());
+  }
 
   void paint(juce::Graphics& g) override {
     g.addTransform(juce::AffineTransform::translation(0.0f, offset_));
     for (const auto& it : items_) {
       if (!it.bubble.isEmpty()) paint::fill(g, it.bubble, 12.0f, theme::kSurfaceRaised);
-      it.layout.draw(g, it.box);
+      if (it.editor == nullptr) it.layout.draw(g, it.box);
+      if (!it.copyBox.isEmpty()) it.hint.draw(g, it.copyBox);
       if (!it.commandBox.isEmpty()) {
         paint::fill(g, it.commandBox, 6.0f, theme::kBlack);
         g.setColour(theme::kBorder);
@@ -159,14 +180,17 @@ public:
   }
 
   void mouseMove(const juce::MouseEvent& e) override {
-    setMouseCursor(commandAt(e.position) >= 0 ? juce::MouseCursor::PointingHandCursor
-                                              : juce::MouseCursor::NormalCursor);
+    setMouseCursor(clickableAt(e.position) >= 0 ? juce::MouseCursor::PointingHandCursor
+                                                : juce::MouseCursor::NormalCursor);
   }
 
   void mouseUp(const juce::MouseEvent& e) override {
-    const int index = commandAt(e.position);
+    const int index = clickableAt(e.position);
     if (index < 0 || e.mouseWasDraggedSinceMouseDown()) return;
-    juce::SystemClipboard::copyTextToClipboard(session_.entries()[static_cast<size_t>(index)].command);
+    const auto& entry = session_.entries()[static_cast<size_t>(index)];
+    juce::SystemClipboard::copyTextToClipboard(entry.kind == AssistantSession::Entry::Kind::assistant
+                                                   ? tidyMarkdown(entry.text)
+                                                   : entry.command);
     copied_ = index;
     if (onRelayout) onRelayout();
   }
@@ -178,19 +202,55 @@ private:
     int entry = -1;
     juce::TextLayout layout;
     juce::Rectangle<float> box, bubble;
+    juce::TextEditor* editor = nullptr;
     juce::TextLayout command, hint;
-    juce::Rectangle<float> commandBox, hintBox;
+    juce::Rectangle<float> commandBox, hintBox, copyBox;
   };
 
-  int commandAt(juce::Point<float> p) const {
+  // The read-only editor showing entry `i`, made on first use.
+  juce::TextEditor& editorFor(size_t i, const juce::String& text, juce::Colour colour) {
+    auto& ed = editors_[i];
+    if (ed == nullptr) {
+      ed = std::make_unique<juce::TextEditor>();
+      ed->setMultiLine(true, true);
+      ed->setReadOnly(true);
+      ed->setCaretVisible(false);
+      ed->setScrollbarsShown(false);
+      ed->setPopupMenuEnabled(true);
+      ed->setBorder({});
+      ed->setIndents(0, 0);
+      ed->setLineSpacing(1.2f);
+      ed->setFont(Fonts::sans(kBodyPx));
+      ed->setColour(juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack);
+      ed->setColour(juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
+      ed->setColour(juce::TextEditor::focusedOutlineColourId, juce::Colours::transparentBlack);
+      ed->setColour(juce::TextEditor::shadowColourId, juce::Colours::transparentBlack);
+      ed->setColour(juce::TextEditor::textColourId, colour);
+      ed->setColour(juce::TextEditor::highlightColourId, theme::kHighlight);
+      ed->setColour(juce::TextEditor::highlightedTextColourId, theme::kWhite);
+      ed->setTitle("Message");
+      addAndMakeVisible(*ed);
+    }
+    if (ed->getText() != text) ed->setText(text, false);
+    return *ed;
+  }
+
+  static int textHeight(juce::TextEditor& ed, int width) {
+    ed.setSize(juce::jmax(10, width), 4000);
+    return juce::jmax(1, ed.getTextHeight()) + 2;
+  }
+
+  int clickableAt(juce::Point<float> p) const {
     p.y -= offset_;
     for (const auto& it : items_)
-      if (!it.commandBox.isEmpty() && it.commandBox.contains(p)) return it.entry;
+      if ((!it.commandBox.isEmpty() && it.commandBox.contains(p)) || (!it.copyBox.isEmpty() && it.copyBox.contains(p)))
+        return it.entry;
     return -1;
   }
 
   AssistantSession& session_;
   std::vector<Item> items_;
+  std::vector<std::unique_ptr<juce::TextEditor>> editors_;
   int copied_ = -1;
   float offset_ = 0;
 };
@@ -317,11 +377,12 @@ void AssistantPanel::resized() {
   composer_.setBounds(bottom.withTrimmedRight(send_.getWidth() + 8));
 
   viewport_.setBounds(area.withTrimmedLeft(1));
-  const int width = viewport_.getWidth();
+  // Leave room for the scrollbar, so text never runs under it.
+  const int width = viewport_.getWidth() - viewport_.getScrollBarThickness();
   const int h = transcript_->relayout(width);
   // With little in it, the conversation sits at the bottom, by the composer.
-  transcript_->setOffset(static_cast<float>(juce::jmax(0, viewport_.getHeight() - h)));
   transcript_->setSize(width, juce::jmax(h, viewport_.getHeight()));
+  transcript_->setOffset(static_cast<float>(juce::jmax(0, viewport_.getHeight() - h)));
   transcript_->repaint();
   syncControls();
 }
