@@ -25,6 +25,7 @@
 #include "RtWorkerPool.h"
 #include "MidiMapper.h"
 #include "NoiseGate.h"
+#include "NightMode.h"
 #include "PitchShift.h"
 #include "ImageGains.h"
 #include "Spread.h"
@@ -49,6 +50,10 @@ public:
 
   void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
   using AudioProcessor::processBlock;
+
+  // Night mode's deepest gain reduction (dB) over the last audio block; 0
+  // while it is off. Any thread.
+  float getNightModeReductionDb() const { return nightMode.lastGainReductionDb(); }
 
   juce::AudioProcessorEditor* createEditor() override;
   bool hasEditor() const override;
@@ -1423,6 +1428,9 @@ private:
   // adds is reported from the message thread (see updateLatency), never
   // from processBlock.
   PitchShift pitchShift;
+  // Night mode output stage (see NightMode.h); audio thread only, after
+  // prepareToPlay.
+  NightMode nightMode;
 
   // Raw APVTS parameter atomics, resolved once in the constructor. The audio
   // thread reads these every block; getRawParameterValue is a string-keyed
@@ -1471,6 +1479,10 @@ private:
     std::atomic<float>* pitchTonality = nullptr;
     std::atomic<float>* pitchWindow = nullptr;
     std::atomic<float>* pitchMix = nullptr;
+    std::atomic<float>* nightEnabled = nullptr;
+    std::atomic<float>* nightCeiling = nullptr;
+    std::atomic<float>* nightSquash = nullptr;
+    std::atomic<float>* nightHeadphone = nullptr;
   } paramRefs;
   void resolveParamRefs();
 
@@ -1558,6 +1570,8 @@ private:
   float cacheInputCalibrationLevel = 12.0f;
   bool cachePitchEnabled = false;
   PitchShift::Params cachePitch;
+  bool cacheNightEnabled = false;
+  NightMode::Params cacheNight;
 
   void updateEqCoefficients();
   void updateCachedParameters();

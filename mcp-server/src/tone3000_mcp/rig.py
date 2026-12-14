@@ -162,7 +162,29 @@ def rig_summary(status: dict) -> dict:
         "can_undo": chain.get("canUndo"),
         "lanes": lanes,
         "faceplate": params,
+        **({"night_mode": status["night"]} if isinstance(status.get("night"), dict) else {}),
     }
+
+
+def _gears(block: dict) -> set[str]:
+    gear = block.get("gear")
+    if isinstance(gear, str):
+        return {gear}
+    return set(_names(gear))
+
+
+def cab_check(summary: dict) -> dict:
+    """Whether every lane that holds tones ends up through a cabinet: an IR
+    block, a cab capture or a full-rig (amp-cab) capture. An amp head or pedal
+    alone sounds fizzy and harsh on headphones."""
+    missing = []
+    for lane, blocks in (summary.get("lanes") or {}).items():
+        tones = [b for b in blocks if b.get("kind") == "tone" and b.get("enabled", True)]
+        if not tones:
+            continue
+        if not any(b.get("format") == "ir" or _gears(b) & {"cab", "amp-cab"} for b in tones):
+            missing.append(lane)
+    return {"has_cab": not missing, "lanes_without_cab": missing}
 
 
 def find_block(status: dict, block_id: str) -> dict | None:
