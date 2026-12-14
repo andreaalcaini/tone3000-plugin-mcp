@@ -39,6 +39,7 @@ juce::ValueTree TONE3000Processor::captureChainSnapshot(bool includeModelData) c
     serializeChainToTree(lane(side), tree, includeModelData);
     snapshot.appendChild(tree, nullptr);
   }
+  writePresetLevel(snapshot);
 
   return snapshot;
 }
@@ -283,6 +284,9 @@ TONE3000Processor::Lane TONE3000Processor::restoreChainSnapshot(const juce::Valu
   // Restores can add/remove/retire IR blocks wholesale (undo/redo, presets,
   // project load), so resync the host-facing tail length.
   refreshIrTailLength();
+
+  // The rig's level trim travels with the snapshot (or is learned afresh).
+  presetLevelRestored(stored);
 
   bumpChainRevision();
   return retired;

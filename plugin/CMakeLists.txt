@@ -387,6 +387,8 @@ target_sources(${PROJECT_NAME}
         include/PresetFile.h
         src/PresetFile.cpp
         include/PresetManager.h
+        include/PresetLevel.h
+        src/PresetLevel.cpp
         src/PresetBackup.cpp
         src/PresetManager.cpp
         include/Processor.h
@@ -395,6 +397,7 @@ target_sources(${PROJECT_NAME}
         src/MidiMapper.cpp
         src/ProcessorChain.cpp
         src/ProcessorHistory.cpp
+        src/ProcessorLevel.cpp
         src/ProcessorPresets.cpp
         src/ProcessorState.cpp
         src/ProcessorModelLoader.cpp

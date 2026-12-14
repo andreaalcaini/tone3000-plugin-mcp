@@ -94,6 +94,9 @@ TONE3000Processor::TONE3000Processor()
   parameters.addParameterListener("osEnabled", this);
   parameters.addParameterListener("osFactor", this);
 
+  // Preset volume leveling: machine-wide on/off and its housekeeping timer.
+  initPresetLevel();
+
   // The preset-managed faceplate params feed getChainState's atDefault flag,
   // so their changes must reach pollers (see parameterChanged).
   for (const auto& paramId : presetParameterIds())
@@ -555,6 +558,7 @@ TONE3000Processor::~TONE3000Processor() {
   parameters.removeParameterListener("osFactor", this);
   for (const auto& paramId : presetParameterIds())
     parameters.removeParameterListener(paramId, this);
+  presetLevelTimer.reset();
   // Stage jobs read the processor and re-arm the async update cancelled
   // below, so they stop first.
   supersedeStagedPreset();
@@ -986,6 +990,7 @@ void TONE3000Processor::prepareToPlay(double sampleRate, int samplesPerBlock) {
   stereoOffset.prepare(sampleRate, samplesPerBlock);
   autoOffset.prepare(sampleRate);
   inputGate.prepare(sampleRate);
+  presetLevel.prepare(sampleRate);
 
   // Chain-edit fade: host-rate. Primed audible normally, but a device can
   // start while a fade session holds the chain (launch: state restore arms
@@ -2227,6 +2232,19 @@ void TONE3000Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
   // show the mute honestly. Idle cost: one atomic load.
   // ##########
   autoOffset.applyOutputGain(buffer);
+
+  // ##########
+  // Preset volume leveling (PresetLevel.h): the rig's learned trim, before
+  // the output knob so that knob stays the user's listening level. While
+  // learning it measures here too, but never what the tuner mute or a
+  // chain-edit splice is doing to the signal.
+  // ##########
+  {
+    T3K_PROFILE_STAGE("PresetLevel");
+    presetLevel.process(buffer.getWritePointer(0),
+                        numChannels > 1 ? buffer.getWritePointer(1) : nullptr, numSamples,
+                        !tunerMuteActive() && !chainEditFadePending.load());
+  }
 
   // ###########
   // Output gain (level ±24 dB, same on both channels; the balance trim

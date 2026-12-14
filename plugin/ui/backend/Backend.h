@@ -150,6 +150,11 @@ public:
   virtual void startAutoOffset() = 0;
   virtual void cancelAutoOffset() = 0;
   virtual juce::var pollAutoOffset() = 0;
+  // Preset volume leveling (machine-wide). Status: { enabled, state:
+  // "off"|"learning"|"locked", trimDb, progress, targetLufs }.
+  virtual juce::var getPresetLevelStatus() = 0;
+  virtual void setPresetLevelEnabled(bool enabled) = 0;
+  virtual void relearnPresetLevel() = 0;
 
   // Misc
   virtual juce::String pluginVersion() = 0;
