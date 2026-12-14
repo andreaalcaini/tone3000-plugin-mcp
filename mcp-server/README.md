@@ -87,6 +87,7 @@ Environment variables: `T3K_API_KEY` (secret key or access token), `T3K_GUITAR` 
 | `set_faceplate` | Global parameters: gate, tone stack, levels, spread, oversampling, ... |
 | `set_stereo`, `remove_block`, `undo`, `redo` | Chain editing |
 | `save_preset`, `list_presets`, `load_preset` | `.t3kpreset` presets in the plugin's presets folder |
+| `list_snapshots`, `save_snapshot`, `recall_snapshot`, `rename_snapshot`, `clear_snapshot` | Four quick snapshot slots per instance (Clean, Crunch, Lead, Ambient by default), saved with the project; address a slot by number (1..4) or name |
 | `download_tone` | Save a tone's `.nam`/`.wav` files to a folder, no plugin needed |
 | `match_song_tone` | Rebuild a song's guitar tone: takes the reference rig (pedals, amp, cab, pickup), finds each piece on TONE3000, loads the chain in signal order, sets gains/EQ and compensates for your guitar's pickups |
 | `practice_stats` | Practice diary: minutes played (today/week/month/year/all), days, sessions, streak, minutes per gear, most played tones, notes |
@@ -187,6 +188,10 @@ JSON over HTTP/1.1 on `127.0.0.1:<port>`, header `Authorization: Bearer <token>`
 | `POST /smart-tuner` | `{ enabled?, threshold_cents?, reference_hz?, tuning?: preset \| [notes], change_after_hours?, change_after_days?, guitar? }` | status + `applied` |
 | `POST /smart-tuner/strings-changed` | `{ date?: "YYYY-MM-DD", note? }` | status |
 | `POST /smart-tuner/reset` | | status |
+| `GET /snapshots` | | `{ snapshots: { active, slots: [{slot, name, filled, savedAt?, fromPreset?}] } }` (0-based here; `/status` carries the same under `chain.snapshots`) |
+| `POST /snapshot/save` | `{ slot (1..4), name? }` | `{ snapshots }` |
+| `POST /snapshot/recall`, `/snapshot/clear` | `{ slot }` | `{ snapshots }` |
+| `POST /snapshot/rename` | `{ slot, name }` | `{ snapshots }` |
 
 Block gains and mix are normalized 0..1 on the wire (gain 0.5 = unity,
 range ±24 dB); the MCP tools take dB and percent.

@@ -276,6 +276,12 @@ McpBridge::Response McpBridge::handle(const juce::String& method, const juce::St
     return {reply.status, reply.body};
   }
 
+  if (method == "GET" && path == "/snapshots") {
+    auto* out = new juce::DynamicObject();
+    out->setProperty("snapshots", processor.getSnapshots());
+    return ok(out);
+  }
+
   if (method != "POST") return error(404, "unknown endpoint " + method + " " + path);
 
   if (path == "/load-tone") {
@@ -351,10 +357,40 @@ McpBridge::Response McpBridge::handle(const juce::String& method, const juce::St
     return ok();
   }
 
+  if (path.startsWith("/snapshot/")) return snapshot(path.fromFirstOccurrenceOf("/snapshot/", false, false), body);
+
   if (path == "/undo") return processor.undoChain() ? ok() : error(400, "nothing to undo");
   if (path == "/redo") return processor.redoChain() ? ok() : error(400, "nothing to redo");
 
   return error(404, "unknown endpoint " + method + " " + path);
+}
+
+// Quick snapshots. Slots are 1..N on the wire (what the UI shows), 0-based
+// in the processor.
+McpBridge::Response McpBridge::snapshot(const juce::String& action, const juce::var& body) {
+  const int wireSlot = body.getProperty("slot", 0);
+  const int slot = wireSlot - 1;
+  if (slot < 0 || slot >= TONE3000Processor::kNumSnapshots)
+    return error(400, "`slot` must be 1.." + juce::String(TONE3000Processor::kNumSnapshots));
+  const juce::String name = body.getProperty("name", {}).toString();
+
+  bool done = false;
+  if (action == "save") done = processor.saveSnapshot(slot, name);
+  else if (action == "recall") done = processor.recallSnapshot(slot);
+  else if (action == "clear") done = processor.clearSnapshot(slot);
+  else if (action == "rename") done = processor.renameSnapshot(slot, name);
+  else return error(404, "unknown snapshot action " + action);
+
+  if (!done) {
+    if (action == "rename") return error(400, "`name` is required");
+    if (action == "save") return error(500, "could not save the snapshot");
+    return error(400, "snapshot " + juce::String(wireSlot) + " is empty");
+  }
+  auto* out = new juce::DynamicObject();
+  out->setProperty("snapshots", processor.getSnapshots());
+  if (action == "recall")
+    out->setProperty("note", "models load in the background; poll /status for loaded");
+  return ok(out);
 }
 
 juce::var McpBridge::parameterList() {

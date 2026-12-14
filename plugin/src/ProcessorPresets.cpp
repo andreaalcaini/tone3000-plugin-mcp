@@ -81,11 +81,7 @@ juce::var TONE3000Processor::getPresetList() const {
   return root.get();
 }
 
-juce::var TONE3000Processor::savePreset(const juce::String& rawName) {
-  const juce::String name = rawName.trim();
-  if (name.isEmpty())
-    return {};
-
+juce::ValueTree TONE3000Processor::capturePresetTree() {
   juce::ValueTree preset(PresetManager::kPresetTag);
   preset.setProperty("schemaVersion", 1, nullptr);
 
@@ -107,6 +103,15 @@ juce::var TONE3000Processor::savePreset(const juce::String& rawName) {
     }
   }
   preset.appendChild(params, nullptr);
+  return preset;
+}
+
+juce::var TONE3000Processor::savePreset(const juce::String& rawName) {
+  const juce::String name = rawName.trim();
+  if (name.isEmpty())
+    return {};
+
+  const juce::ValueTree preset = capturePresetTree();
 
   const PresetManager::Info info = presetManager.save(name, preset);
   if (info.id.isEmpty())
@@ -186,6 +191,19 @@ bool TONE3000Processor::stepPreset(int delta) {
 
 bool TONE3000Processor::loadPreset(const juce::String& presetId) {
   const juce::ValueTree preset = presetManager.load(presetId);
+  if (!preset.getChildWithName("ChainSnapshot").isValid())
+    return false;
+  {
+    juce::ScopedLock lock(chainMutex);
+    if (activeSnapshot >= 0) {
+      activeSnapshot = -1;  // the rig is a preset now, not a snapshot
+      bumpChainRevision();
+    }
+  }
+  return loadPresetTree(presetId, preset);
+}
+
+bool TONE3000Processor::loadPresetTree(const juce::String& presetId, const juce::ValueTree& preset) {
   const juce::ValueTree snapshot = preset.getChildWithName("ChainSnapshot");
   if (!snapshot.isValid())
     return false;
@@ -476,6 +494,7 @@ bool TONE3000Processor::resetToDefault() {
     retired = restoreChainSnapshot(juce::ValueTree("ChainSnapshot"));
     activePresetId.clear();
     activePresetName.clear();
+    activeSnapshot = -1;
   }
   retired.clear();
 

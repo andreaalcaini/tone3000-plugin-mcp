@@ -11,6 +11,11 @@ const std::vector<MappableTarget>& mappableTargets() {
         // programmed with CC / note buttons instead of program changes.
         {"presetPrevious", "Previous Preset", "Presets", K::trigger},
         {"presetNext", "Next Preset", "Presets", K::trigger},
+        // Virtual: recall a quick snapshot slot (footswitch per sound).
+        {"snapshot1", "Snapshot 1", "Snapshots", K::trigger},
+        {"snapshot2", "Snapshot 2", "Snapshots", K::trigger},
+        {"snapshot3", "Snapshot 3", "Snapshots", K::trigger},
+        {"snapshot4", "Snapshot 4", "Snapshots", K::trigger},
         // Virtual: opens / closes the tuner screen.
         {"tuner", "Tuner", "Global", K::toggle},
         {"inputLevel", "Input Gain", "Global", K::continuous},

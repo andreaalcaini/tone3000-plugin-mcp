@@ -174,6 +174,9 @@ bool ProcessorBackend::deletePreset(const juce::String& presetId) {
 bool ProcessorBackend::movePreset(const juce::String& presetId, int delta) {
   return processor_.movePreset(presetId, delta);
 }
+bool ProcessorBackend::saveSnapshot(int slot) { return processor_.saveSnapshot(slot); }
+bool ProcessorBackend::recallSnapshot(int slot) { return processor_.recallSnapshot(slot); }
+bool ProcessorBackend::clearSnapshot(int slot) { return processor_.clearSnapshot(slot); }
 
 void ProcessorBackend::exportPresetBackup(const juce::File& file, PresetTransferDone done) {
   // The worker owns a file-store copy, never an editor or processor pointer.
