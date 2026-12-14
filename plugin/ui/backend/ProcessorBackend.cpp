@@ -366,4 +366,25 @@ bool ProcessorBackend::forwardKeyToHost(HostKey key) {
   return true;
 }
 
+// Take recorder ------------------------------------------------------------
+
+bool ProcessorBackend::takeRecorderEnabled() { return processor_.getTakeRecorder().isEnabled(); }
+
+void ProcessorBackend::setTakeRecorderEnabled(bool enabled) {
+  auto& recorder = processor_.getTakeRecorder();
+  recorder.setEnabled(enabled);
+  if (processor_.getSampleRate() > 0.0) recorder.prepare(processor_.getSampleRate());
+}
+
+void ProcessorBackend::saveTake(std::function<void(juce::var)> done) {
+  TakeRecorder::SaveRequest request;
+  // Everything in the buffer; leading and trailing silence is trimmed.
+  request.seconds = TakeRecorder::kMaxSeconds;
+  auto* meta = new juce::DynamicObject();
+  meta->setProperty("rig", processor_.takeRigSnapshot());
+  meta->setProperty("source", "button");
+  request.metadata = juce::var(meta);
+  processor_.getTakeRecorder().saveAsync(std::move(request), std::move(done));
+}
+
 }  // namespace t3k::ui

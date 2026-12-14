@@ -35,7 +35,8 @@ PluginHeader::PluginHeader(Services& services)
     : services_(services),
       logo_(std::make_unique<LogoLink>()),
       presetBar_(services),
-      tuner_(custom_icons::kTuningFork, 28, 18) {
+      tuner_(custom_icons::kTuningFork, 28, 18),
+      record_(custom_icons::kRecord, 28, 18) {
   addAndMakeVisible(*logo_);
   addAndMakeVisible(presetBar_);
 
@@ -50,6 +51,11 @@ PluginHeader::PluginHeader(Services& services)
     if (onToggleTuner) onToggleTuner(!tunerShown_);
   };
   tools_.addAndMakeVisible(tuner_);
+
+  record_.setHelpText(help::text(help::Key::saveTake));
+  record_.onClick = [this] { recordPressed(); };
+  tools_.addAndMakeVisible(record_);
+  refreshRecord();
 
   undo_.setHelpText(help::text(help::Key::undo));
   undo_.onClick = [this] {
@@ -79,7 +85,7 @@ PluginHeader::PluginHeader(Services& services)
   presetBar_.setExplicitFocusOrder(2);
   tools_.setExplicitFocusOrder(3);
   int order = 1;
-  for (juce::Component* c : std::initializer_list<juce::Component*>{&stereo_, &tuner_, &undo_, &redo_, &account_})
+  for (juce::Component* c : std::initializer_list<juce::Component*>{&stereo_, &tuner_, &record_, &undo_, &redo_, &account_})
     c->setExplicitFocusOrder(order++);
 
   services_.chain.addListener(this);
@@ -111,6 +117,41 @@ void PluginHeader::setTunerShown(bool shown) {
   // Lit + HIGHLIGHT fill while the tuner is up; the icon itself stays white.
   tuner_.setActive(true);
   tuner_.setFillWhenActive(shown);
+}
+
+void PluginHeader::refreshRecord() {
+  // Lit while the recorder keeps the last minutes; muted when it is off (in
+  // a DAW, until the first press turns it on).
+  record_.setActive(services_.backend.takeRecorderEnabled() && !savingTake_);
+  record_.setColour(services_.backend.takeRecorderEnabled() ? std::optional<juce::Colour>(juce::Colour(0xffe5484d))
+                                                            : std::nullopt);
+}
+
+void PluginHeader::recordPressed() {
+  auto& backend = services_.backend;
+  if (!backend.takeRecorderEnabled()) {
+    backend.setTakeRecorderEnabled(true);
+    refreshRecord();
+    services_.toast.show("Recording on: press again to save what you played");
+    return;
+  }
+  if (savingTake_) return;
+  savingTake_ = true;
+  refreshRecord();
+  juce::Component::SafePointer<PluginHeader> self(this);
+  backend.saveTake([self](juce::var result) {
+    if (self == nullptr) return;
+    self->savingTake_ = false;
+    self->refreshRecord();
+    if (static_cast<bool>(result.getProperty("ok", false))) {
+      const int secs = juce::roundToInt(static_cast<double>(result.getProperty("seconds", 0.0)));
+      self->services_.toast.show("Take saved (" + juce::String(secs / 60) + ":" +
+                                 juce::String(secs % 60).paddedLeft('0', 2) + ")");
+    } else {
+      const auto why = result.getProperty("error", "could not save the take").toString();
+      self->services_.toast.show(why.substring(0, 1).toUpperCase() + why.substring(1));
+    }
+  });
 }
 
 void PluginHeader::chainChanged(const ChainState& state) {
@@ -145,6 +186,7 @@ void PluginHeader::resized() {
   int x = place(account_, area.getRight()) - kGroupGap;
   x = place(redo_, x) - kPairGap;
   x = place(undo_, x) - kGroupGap;
+  x = place(record_, x) - kPairGap;
   x = place(tuner_, x) - kGroupGap;
   x = place(stereo_, x) - kGroupGap;
   tools_.fitToChildren();

@@ -11,7 +11,7 @@ from typing import Any, Literal
 
 from mcp.server.mcpserver import MCPServer
 
-from . import rig
+from . import rig, takes
 from .api import GEARS, SORTS, ApiError, Tone3000Api
 from .bridge import BridgeClient, BridgeError
 
@@ -28,6 +28,15 @@ IR after it; a full rig (amp-cab) does not. Use set_block to set gains (dB),
 mix and EQ of a block, set_faceplate for global controls (gate, tone stack,
 input/output level), save_preset to store the rig as a .t3kpreset.
 Edits are undoable with undo.
+
+Record and listen back: the plugin keeps the last few minutes of playing
+(dry DI and processed). save_take writes them as a WAV take and analyzes it;
+analyze_take reads any saved take (default the newest). The analysis gives
+numbers (timing vs the estimated tempo, tuning/intonation in cents, picking
+dynamics, notes and key, levels, noise, tone balance) plus hints: use them to
+coach the player with concrete, kind, prioritized advice (2-4 things to work
+on, and what went well), not a dump of the numbers. A tone hint can be acted
+on directly with set_block / set_faceplate.
 """
 
 # httpx logs every request at INFO; keep stderr for real problems.
@@ -380,6 +389,129 @@ async def load_preset(preset_id: str, port: int | None = None) -> dict:
     """Load a preset by id (from list_presets). Undoable."""
     try:
         return await bridge.call("POST", "/load-preset", {"id": preset_id}, port=port)
+    except BridgeError as e:
+        return _fail(e)
+
+
+# ---------------------------------------------------------------------------
+# Takes (record and listen back)
+# ---------------------------------------------------------------------------
+
+
+def _analysis(item: dict) -> dict:
+    take = takes.load_take(item["wav"], item.get("di_wav"))
+    return takes.analyze(take)
+
+
+async def _find_take(take: str | None, port: int | None) -> dict:
+    """A take entry by id, by path, or the newest one."""
+    if take and take.lower().endswith(".wav") and Path(take).expanduser().exists():
+        wav = Path(take).expanduser()
+        if wav.stem.endswith(takes.DI_SUFFIX):
+            wav = wav.with_name(wav.stem[: -len(takes.DI_SUFFIX)] + ".wav")
+        di = wav.with_name(wav.stem + takes.DI_SUFFIX + ".wav")
+        return {"id": wav.stem, "wav": str(wav), "di_wav": str(di) if di.exists() else None}
+    try:
+        listing = (await bridge.call("GET", "/takes", port=port)).get("takes") or []
+    except BridgeError:
+        listing = takes.list_local_takes()
+    if not listing:
+        raise ValueError(f"no saved takes (folder: {takes.takes_dir()})")
+    if not take:
+        return listing[0]
+    for item in listing:
+        if item.get("id") == take:
+            return item
+    for item in listing:
+        if take.lower() in str(item.get("id", "")).lower():
+            return item
+    raise ValueError(f"no take matching {take!r}; recent: {[i.get('id') for i in listing[:10]]}")
+
+
+@mcp.tool()
+async def save_take(
+    seconds: float = 120,
+    name: str | None = None,
+    analyze: bool = True,
+    port: int | None = None,
+) -> dict:
+    """Save what the player just played as a take (record and listen back).
+
+    The plugin always keeps the last few minutes (see set_take_recorder);
+    this writes the newest `seconds` of it (silence at the ends trimmed) as
+    <Documents>/TONE3000/Takes/<date time> <name>.wav (processed, stereo)
+    plus a ' DI.wav' (dry guitar) and a .json with the rig. With analyze=True
+    the result includes the take's analysis (see analyze_take).
+    """
+    try:
+        saved = await bridge.call("POST", "/takes/save", {"seconds": seconds, "name": name or ""}, port=port)
+    except BridgeError as e:
+        return _fail(e)
+    out = {k: saved.get(k) for k in ("ok", "id", "seconds", "wav", "di_wav", "peak_db", "di_peak_db")}
+    if analyze:
+        try:
+            out["analysis"] = await asyncio.to_thread(_analysis, saved)
+        except (OSError, ValueError) as e:
+            out["analysis_error"] = str(e)
+    return out
+
+
+@mcp.tool()
+async def list_takes(limit: int = 20, port: int | None = None) -> dict:
+    """Saved takes, newest first (id, length, date, rig, files), and the
+    recorder's state (on/off, how many minutes it keeps, how much is buffered).
+    Works without a running plugin (reads the takes folder)."""
+    recorder = None
+    try:
+        payload = await bridge.call("GET", "/takes", port=port)
+        listing, recorder = payload.get("takes") or [], payload.get("recorder")
+    except BridgeError:
+        listing = takes.list_local_takes(limit=limit)
+    return {
+        "ok": True,
+        "recorder": recorder,
+        "folder": (recorder or {}).get("folder") or str(takes.takes_dir()),
+        "takes": [takes.take_card(t) for t in listing[:limit]],
+    }
+
+
+@mcp.tool()
+async def analyze_take(take: str | None = None, port: int | None = None) -> dict:
+    """Analyze a saved take: `take` is an id from list_takes (or part of
+    it, e.g. a name), a path to a .wav, or omitted for the newest.
+
+    Returns timing (estimated bpm, how far notes land from the beat, tempo
+    drift), pitch (detected notes, key guess, overall tuning offset and
+    intonation in cents; single notes only, chords are skipped), dynamics
+    (pick attack evenness), levels (input/output peaks, clipping, noise
+    between phrases), tone (energy per frequency band) and `hints`. Read
+    `caveats` before trusting a number.
+    """
+    try:
+        item = await _find_take(take, port)
+        result = await asyncio.to_thread(_analysis, item)
+    except (OSError, ValueError) as e:
+        return _fail(e)
+    return {"ok": True, "id": item.get("id"), "wav": item.get("wav"), **result}
+
+
+@mcp.tool()
+async def set_take_recorder(
+    enabled: bool | None = None,
+    minutes: float | None = None,
+    port: int | None = None,
+) -> dict:
+    """Turn the always-on take recorder on/off or set how many minutes it
+    keeps (0.2-10; default 3). On by default in the Standalone app, off in a
+    DAW. It only keeps what is played after it is on; resizing clears it.
+    Memory: about 35 MB per minute at 48 kHz."""
+    body: dict[str, Any] = {}
+    if enabled is not None:
+        body["enabled"] = enabled
+    if minutes is not None:
+        body["seconds"] = max(10.0, min(600.0, minutes * 60.0))
+    try:
+        return await bridge.call("POST", "/recorder", body, port=port)
     except BridgeError as e:
         return _fail(e)
 

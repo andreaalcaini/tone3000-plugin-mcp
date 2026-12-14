@@ -88,6 +88,34 @@ Environment variables: `T3K_API_KEY` (secret key or access token),
 | `set_stereo`, `remove_block`, `undo`, `redo` | Chain editing |
 | `save_preset`, `list_presets`, `load_preset` | `.t3kpreset` presets in the plugin's presets folder |
 | `download_tone` | Save a tone's `.nam`/`.wav` files to a folder, no plugin needed |
+| `save_take` | Save the last N seconds you played as a take (and analyze it) |
+| `list_takes`, `analyze_take` | Saved takes; timing, tuning/intonation, notes and key, dynamics, levels, noise, tone balance, hints |
+| `set_take_recorder` | Turn the always-on recorder on/off, set how many minutes it keeps |
+
+## Record and listen back
+
+The plugin keeps the last few minutes of playing in memory (default 3
+minutes, about 35 MB per minute at 48 kHz): the dry guitar as it reaches the
+plugin and the processed sound you hear. It is on by default in the
+Standalone app and off inside a DAW (`set_take_recorder`, or the first press
+of the button, turns it on; `T3K_TAKE_RECORDER=0/1` overrides).
+
+Press the red record button in the top bar (next to the tuner), or ask
+Claude ("save what I just played and tell me what to improve"), and the
+buffer is written, silence at the ends trimmed, to
+`<Documents>/TONE3000/Takes` (`T3K_TAKES_DIR` overrides):
+
+- `<date time> <name>.wav`: the processed sound, stereo, 24-bit
+- `<date time> <name> DI.wav`: the dry guitar, mono, 24-bit (re-amp it later)
+- `<date time> <name>.json`: length, levels and the rig that played it
+
+`analyze_take` reads a take with numpy only: estimated tempo and how close
+notes land to the beat, tempo drift, overall tuning offset and intonation in
+cents, detected notes, range and key (single notes; chords are skipped),
+pick-attack evenness, input/output peaks and clipping, noise between phrases,
+and energy per frequency band, plus plain-language hints for Claude to coach
+from. The numbers are estimates: `caveats` says when one does not apply
+(free time, mostly chords, no DI file).
 
 ## Bridge protocol
 
@@ -104,6 +132,9 @@ JSON over HTTP/1.1 on `127.0.0.1:<port>`, header `Authorization: Bearer <token>`
 | `POST /save-preset` | `{ name }` | `{ preset: {id, name}, folder }` |
 | `POST /load-preset` | `{ id }` | |
 | `POST /undo`, `POST /redo` | | |
+| `GET /takes` | | `{ recorder: {enabled, length_seconds, buffered_seconds, sample_rate, folder}, takes: [{id, wav, di_wav, json, meta}] }` |
+| `POST /takes/save` | `{ seconds?, name? }` | `{ id, wav, di_wav, json, seconds, sample_rate, peak_db, di_peak_db }` |
+| `POST /recorder` | `{ enabled?, seconds? }` | `{ recorder }` |
 
 Block gains and mix are normalized 0..1 on the wire (gain 0.5 = unity,
 range ±24 dB); the MCP tools take dB and percent.

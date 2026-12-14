@@ -130,6 +130,7 @@ std::map<Key, String> buildTable() {
 
   // Top bar
   t[Key::tuner] = U("Tuner: chromatic tuner. Click again: back.");
+  t[Key::saveTake] = U("Save Take: keep the last minutes you played as a WAV (Documents/TONE3000/Takes).");
   t[Key::undo] = U("Undo: revert last chain edit.");
   t[Key::redo] = U("Redo: re-apply undone edit.");
   t[Key::settings] = U("Settings: plugin and audio options.");

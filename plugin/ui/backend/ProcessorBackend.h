@@ -125,6 +125,10 @@ public:
   bool openDateTimeSettings() override;
   bool forwardKeyToHost(HostKey key) override;
 
+  bool takeRecorderEnabled() override;
+  void setTakeRecorderEnabled(bool enabled) override;
+  void saveTake(std::function<void(juce::var)> done) override;
+
 private:
   // Standalone-only calls resolve to void in hosts.
   template <typename Fn>

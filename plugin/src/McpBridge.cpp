@@ -230,21 +230,26 @@ void McpBridge::serve(juce::StreamingSocket& client) {
     if (parsed.failed()) return sendResponse(client, error(400, "invalid JSON: " + parsed.getErrorMessage()));
   }
 
+  if (method == "POST" && path == "/takes/save") return sendResponse(client, saveTake(json));
   sendResponse(client, dispatchOnMessageThread(method, path, json));
 }
 
 McpBridge::Response McpBridge::dispatchOnMessageThread(const juce::String& method, const juce::String& path,
                                                        const juce::var& body) {
+  return runOnMessageThread([this, method, path, body] { return handle(method, path, body); });
+}
+
+McpBridge::Response McpBridge::runOnMessageThread(std::function<Response()> fn) {
   struct Pending {
     juce::WaitableEvent done;
     Response response{503, errorBody("plugin is shutting down")};
   };
   auto pending = std::make_shared<Pending>();
   auto flag = alive;
-  const bool posted = juce::MessageManager::callAsync([this, pending, flag, method, path, body] {
+  const bool posted = juce::MessageManager::callAsync([pending, flag, fn = std::move(fn)] {
     if (flag->load()) {
       try {
-        pending->response = handle(method, path, body);
+        pending->response = fn();
       } catch (const std::exception& e) {
         pending->response = error(500, e.what());
       }
@@ -270,6 +275,13 @@ McpBridge::Response McpBridge::handle(const juce::String& method, const juce::St
     return {200, statusPayload()};
 
   if (method == "GET" && path == "/presets") return {200, processor.getPresetList()};
+
+  if (method == "GET" && path == "/takes") {
+    auto* out = new juce::DynamicObject();
+    out->setProperty("recorder", processor.getTakeRecorder().statusVar());
+    out->setProperty("takes", TakeRecorder::listTakes(body.getProperty("limit", 50)));
+    return ok(out);
+  }
 
   if (method != "POST") return error(404, "unknown endpoint " + method + " " + path);
 
@@ -346,6 +358,19 @@ McpBridge::Response McpBridge::handle(const juce::String& method, const juce::St
     return ok();
   }
 
+  if (path == "/recorder") {
+    auto& recorder = processor.getTakeRecorder();
+    if (body.hasProperty("seconds")) recorder.setLengthSeconds(static_cast<double>(body["seconds"]));
+    if (body.hasProperty("enabled")) {
+      recorder.setEnabled(static_cast<bool>(body["enabled"]));
+      // Allocated at the host rate, known once audio has started.
+      if (processor.getSampleRate() > 0.0) recorder.prepare(processor.getSampleRate());
+    }
+    auto* out = new juce::DynamicObject();
+    out->setProperty("recorder", recorder.statusVar());
+    return ok(out);
+  }
+
   if (path == "/undo") return processor.undoChain() ? ok() : error(400, "nothing to undo");
   if (path == "/redo") return processor.redoChain() ? ok() : error(400, "nothing to redo");
 
@@ -397,7 +422,25 @@ juce::var McpBridge::statusPayload() {
   out->setProperty("instance", juce::var(instance));
   out->setProperty("chain", processor.getChainState(-1));
   out->setProperty("params", parameterList());
+  out->setProperty("recorder", processor.getTakeRecorder().statusVar());
   return juce::var(out);
+}
+
+McpBridge::Response McpBridge::saveTake(const juce::var& body) {
+  TakeRecorder::SaveRequest request;
+  request.seconds = static_cast<double>(body.getProperty("seconds", 60.0));
+  request.name = body.getProperty("name", {}).toString();
+
+  const Response snapshot = runOnMessageThread([this] {
+    auto* meta = new juce::DynamicObject();
+    meta->setProperty("rig", processor.takeRigSnapshot());
+    meta->setProperty("source", "mcp");
+    return Response{200, juce::var(meta)};
+  });
+  if (snapshot.status == 200) request.metadata = snapshot.body;
+
+  const juce::var result = processor.getTakeRecorder().save(request);
+  return {static_cast<bool>(result.getProperty("ok", false)) ? 200 : 400, result};
 }
 
 McpBridge::Response McpBridge::setParams(const juce::var& body) {
