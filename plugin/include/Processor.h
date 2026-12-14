@@ -32,6 +32,7 @@
 #include "StereoOffset.h"
 #include "PresetManager.h"
 #include "TunerDetector.h"
+#include "SmartTuner.h"
 
 class TONE3000Processor;
 
@@ -559,6 +560,8 @@ public:
   // Silences the output (faded) while the tuner screen is open; no effect otherwise.
   void setTunerMuted(bool muted) { tunerMuted.store(muted); }
   juce::var getTunerReading() { return tuner.getReading(); }
+  // Smart tuner: background drift monitor + string wear (SmartTuner.h).
+  SmartTuner& getSmartTuner() { return smartTuner; }
 
   // Auto balance: one-shot chain energy match.
   // startAutoBalance() arms a "listening" measurement: the audio thread
@@ -1626,6 +1629,8 @@ private:
 
   // Tuner pitch detection (fed from processBlock when enabled)
   TunerDetector tuner;
+  // Background tuning-drift monitor; pauses while the tuner screen is open.
+  SmartTuner smartTuner{[this] { return tuner.isEnabled(); }};
 
   // Auto balance measurement state.
   // Lock-free audio↔message thread handshake. The audio thread only touches

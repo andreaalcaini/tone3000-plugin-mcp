@@ -144,6 +144,9 @@ public:
   virtual void setTunerEnabled(bool enabled) = 0;
   virtual void setTunerMuted(bool muted) = 0;
   virtual juce::var getTunerReading() = 0;
+  // Smart tuner's newest alert ({ id, kind, message, age_ms }), void when
+  // none. Default: no smart tuner (testbed mocks).
+  virtual juce::var getSmartTunerAlert() { return {}; }
   virtual void startAutoBalance() = 0;
   virtual void cancelAutoBalance() = 0;
   virtual juce::var pollAutoBalance() = 0;

@@ -30,6 +30,8 @@
 //   POST /save-preset   { name }
 //   POST /load-preset   { id }
 //   POST /undo, /redo
+//   GET  /smart-tuner, POST /smart-tuner, /smart-tuner/strings-changed,
+//        /smart-tuner/reset   (SmartTuner.h)
 #pragma once
 
 #include <juce_core/juce_core.h>
