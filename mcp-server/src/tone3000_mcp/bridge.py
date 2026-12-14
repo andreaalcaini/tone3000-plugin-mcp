@@ -136,6 +136,8 @@ class BridgeClient:
         return live
 
     async def resolve(self, port: int | None = None) -> Instance:
+        if port is None:
+            port = default_port()
         instances = await self.live_instances()
         if not instances:
             raise BridgeError(
@@ -155,6 +157,16 @@ class BridgeClient:
     async def call(self, method: str, path: str, body: dict | None = None, port: int | None = None) -> dict:
         inst = await self.resolve(port)
         return await self._request(inst, method, path, body)
+
+
+def default_port() -> int | None:
+    """The instance to drive when a tool names none: ``T3K_BRIDGE_PORT``.
+
+    The plugin's in-app Assistant sets it, so the chat in one plugin window
+    changes that instance and not the most recently started one.
+    """
+    raw = os.environ.get("T3K_BRIDGE_PORT", "").strip()
+    return int(raw) if raw.isdigit() and int(raw) > 0 else None
 
 
 def debug(msg: str) -> None:

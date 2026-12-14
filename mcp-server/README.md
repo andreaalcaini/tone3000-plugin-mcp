@@ -72,6 +72,14 @@ Environment variables: `T3K_API_KEY` (secret key or access token),
 `T3K_API_DOMAIN` (API origin, default `https://www.tone3000.com`),
 `T3K_APP_DATA` (override the plugin app-data folder).
 
+### Pinning one plugin instance
+
+With several instances open (a DAW session), the plugin tools drive the most
+recently started one unless a tool call passes `port`. Setting
+`T3K_BRIDGE_PORT=<port>` in this server's environment makes that port the
+default; the plugin's in-app Assistant (`plugin/docs/assistant.md`) sets it
+to its own instance.
+
 ## Tools
 
 | Tool | What it does |

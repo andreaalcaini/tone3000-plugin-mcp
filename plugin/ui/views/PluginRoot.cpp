@@ -35,6 +35,7 @@ PluginRoot::PluginRoot(Services& services)
   setDescription("With a control focused, period and comma move to the next and previous group of controls.");
 
   header_.onToggleTuner = [this](bool show) { setTunerShown(show); };
+  header_.onToggleAssistant = [this] { setAssistantShown(!assistantShown()); };
   header_.onStereoToggle = [this](bool stereo) {
     closeTunerThen([&] { services_.chain.setStereoMode(stereo); });
   };
@@ -719,6 +720,27 @@ void PluginRoot::closeSettings() {
   });
 }
 
+void PluginRoot::setAssistantShown(bool shown) {
+  if (shown == assistantShown()) return;
+  if (shown) {
+    if (assistant_ == nullptr) assistant_ = std::make_unique<AssistantSession>(services_.backend.controlBridgePort());
+    assistantPanel_ = std::make_unique<AssistantPanel>(*assistant_);
+    assistantPanel_->onClose = [this] {
+      // Deferred: the close click comes from a button inside the panel.
+      juce::MessageManager::callAsync([safe = juce::Component::SafePointer<PluginRoot>(this)] {
+        if (safe != nullptr) safe->setAssistantShown(false);
+      });
+    };
+    // Above the screens, under the popovers, toast and modals.
+    addAndMakeVisible(*assistantPanel_, getIndexOfChildComponent(&overlay_));
+    resized();
+    assistantPanel_->focusComposer();
+  } else {
+    assistantPanel_.reset();
+  }
+  header_.setAssistantShown(shown);
+}
+
 void PluginRoot::resized() {
   overlay_.setBounds(getLocalBounds());
   if (settings_ != nullptr) settings_->setBounds(getLocalBounds());
@@ -736,6 +758,7 @@ void PluginRoot::resized() {
   auto column = juce::Rectangle<int>(0, slotH, design::kWidth, coreH + hintH);
   if (hintsVisible_) hintBar_.setBounds(column.removeFromBottom(hintH));
   header_.setBounds(column.removeFromTop(PluginHeader::kHeight));
+  if (assistantPanel_) assistantPanel_->setBounds(column.withLeft(column.getRight() - AssistantPanel::kWidth));
   if (browser_) browser_->setBounds(column);  // the rest, faceplate included
   if (signIn_) signIn_->setBounds(column);
   faceplate_.setBounds(column.removeFromBottom(Faceplate::kHeight));

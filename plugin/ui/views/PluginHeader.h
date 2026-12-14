@@ -25,10 +25,13 @@ public:
   PresetBar& presetBar() { return presetBar_; }
 
   void setTunerShown(bool shown);
+  // Lit while the Assistant panel is open.
+  void setAssistantShown(bool shown);
   void focusTunerButton() { if (tuner_.isShowing()) tuner_.grabKeyboardFocus(); }
   void focusAccount() { if (account_.isShowing()) account_.grabKeyboardFocus(); }
 
   std::function<void(bool show)> onToggleTuner;
+  std::function<void()> onToggleAssistant;
   std::function<void(bool stereo)> onStereoToggle;
   std::function<void()> onUndo, onRedo, onOpenSettings, onLogin, onLogout;
 
@@ -49,6 +52,7 @@ private:
   PresetBar presetBar_;
   StereoModeToggle stereo_;
   IconButton tuner_;
+  IconButton assistant_;
   IconButton undo_{Icon::Undo2, 28};
   IconButton redo_{Icon::Redo2, 28};
   AccountMenu account_;
