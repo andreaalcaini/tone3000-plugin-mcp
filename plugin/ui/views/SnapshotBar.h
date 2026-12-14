@@ -27,6 +27,10 @@ public:
   static constexpr int kGap = 4;
   static constexpr int kWidth = kSlots * kSlotSize + (kSlots - 1) * kGap;
   static constexpr int kHeight = kSlotSize;
+  // 2x2 grid used when the header has no room for the row.
+  static constexpr int kCompactSlot = 22;
+  static constexpr int kCompactGap = 3;
+  static constexpr int kCompactSize = 2 * kCompactSlot + kCompactGap;
 
   explicit SnapshotBar(Services& services);
   ~SnapshotBar() override;

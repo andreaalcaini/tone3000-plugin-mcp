@@ -14,7 +14,7 @@ namespace {
 constexpr int kPadX = 24;
 constexpr int kGroupGap = 40;  // between header items
 constexpr int kPairGap = 16;   // tight pairs (undo/redo)
-constexpr int kPresetGap = 24;  // presets ↔ stereo, tighter to fit the snapshots
+constexpr int kPresetGap = 16;  // presets ↔ stereo, tighter to fit the snapshots
 constexpr int kLogoWidth = 160;
 constexpr int kLogoHeight = 24;  // 160 * 32 / 210, rounded like the browser
 
@@ -220,20 +220,27 @@ void PluginHeader::resized() {
   // Right group, laid out from the right edge: account · undo/redo · night ·
   // tuner (a tight pair) ·
   // stereo · presets, 40px apart (16px inside the pairs).
-  int x = place(account_, area.getRight()) - kGroupGap;
+  // With every tool button in the bar the gaps tighten so the snapshots
+  // still fit between the logo and the preset bar.
+  constexpr int kToolGap = 8;
+  constexpr int kTightGroupGap = 28;
+  int x = place(account_, area.getRight()) - kTightGroupGap;
   x = place(redo_, x) - kPairGap;
-  x = place(undo_, x) - kGroupGap;
-  x = place(night_, x) - kPairGap;
-  x = place(record_, x) - kPairGap;
-  x = place(tuner_, x) - kPairGap;
-  x = place(assistant_, x) - kGroupGap;
+  x = place(undo_, x) - kTightGroupGap;
+  x = place(night_, x) - kToolGap;
+  x = place(record_, x) - kToolGap;
+  x = place(tuner_, x) - kToolGap;
+  x = place(assistant_, x) - kTightGroupGap;
   x = place(stereo_, x) - kPresetGap;
   tools_.fitToChildren();
   x = place(presetBar_, x);
-  // Snapshots centred in the space between the logo and the preset bar.
+  // Snapshots centred in the space between the logo and the preset bar: a
+  // row when it fits, else a 2x2 grid.
   const int gapLeft = logo_->getRight();
-  snapshotBar_.setBounds(gapLeft + (x - gapLeft - snapshotBar_.getWidth()) / 2,
-                         cy - snapshotBar_.getHeight() / 2, snapshotBar_.getWidth(), snapshotBar_.getHeight());
+  const bool row = x - gapLeft >= SnapshotBar::kWidth + 16;
+  const int w = row ? SnapshotBar::kWidth : SnapshotBar::kCompactSize;
+  const int h = row ? SnapshotBar::kHeight : SnapshotBar::kCompactSize;
+  snapshotBar_.setBounds(gapLeft + (x - gapLeft - w) / 2, cy - h / 2, w, h);
 }
 
 }  // namespace t3k::ui

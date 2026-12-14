@@ -54,7 +54,7 @@ public:
       g.drawRoundedRectangle(box, corner, 1.0f);
     }
     const juce::Colour ink = active_ ? theme::kBlack : filled_ ? theme::kWhite : theme::kGray;
-    paint::text(g, juce::String(index_ + 1), getLocalBounds(), Fonts::sans(13, /*bold=*/filled_), ink,
+    paint::text(g, juce::String(index_ + 1), getLocalBounds(), Fonts::sans(getHeight() < 24 ? 11 : 13, /*bold=*/filled_), ink,
                 juce::Justification::centred);
   }
 
@@ -86,8 +86,15 @@ SnapshotBar::~SnapshotBar() {
 }
 
 void SnapshotBar::resized() {
+  if (getWidth() >= kWidth) {
+    for (int i = 0; i < kSlots; ++i)
+      slots_[static_cast<size_t>(i)]->setBounds(i * (kSlotSize + kGap), 0, kSlotSize, kSlotSize);
+    return;
+  }
+  // Compact 2x2 grid when the header is crowded (see PluginHeader::resized).
+  const int size = juce::jmax(12, juce::jmin((getWidth() - kCompactGap) / 2, (getHeight() - kCompactGap) / 2));
   for (int i = 0; i < kSlots; ++i)
-    slots_[static_cast<size_t>(i)]->setBounds(i * (kSlotSize + kGap), 0, kSlotSize, kSlotSize);
+    slots_[static_cast<size_t>(i)]->setBounds((i % 2) * (size + kCompactGap), (i / 2) * (size + kCompactGap), size, size);
 }
 
 void SnapshotBar::chainChanged(const ChainState& state) {
