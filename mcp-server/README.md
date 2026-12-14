@@ -117,6 +117,27 @@ Set your guitar once with the environment variable `T3K_GUITAR` (e.g.
 `Strat HSS`, `Les Paul`, `Tele`, `SSS`, `HH`) next to `T3K_API_KEY`, or say
 it in the chat.
 
+## Daily practice routines
+
+A 15-minute (5 to 60) guitar routine with the right sound loaded for each
+exercise. Ask Claude "prepara la mia routine di oggi", or use the
+`daily_practice` prompt.
+
+| Tool | What it does |
+| --- | --- |
+| `plan_practice_routine` | Today's routine: warm-up, technique, rhythm, lead/chords, free playing; minutes, metronome bpm, instructions, goal, pickup and sound for each step |
+| `start_practice_exercise` | Loads a step's sound into the plugin (swaps the first NAM block's tone, bypasses the other tone blocks, sets the gate; undoable) and returns what to play |
+| `record_practice_result` | Marks a step done with the tempo reached and how it felt; the next routine starts from there (+6 bpm easy, +3 ok, -4 hard) |
+| `get_practice_routine` | A day's routine with results |
+| `set_practice_preferences` | Default level (principiante / intermedio / avanzato), minutes, focus section |
+| `pin_practice_sound` | Pick the TONE3000 tone used for a sound (`clean`, `edge`, `crunch`, `lead`) |
+
+Exercises (in Italian, in `practice_plan.py`) rotate day by day. Each sound
+is found on the catalog once (A2 full rig, variant named like the sound) and
+reused until pinned or refreshed. State is kept in
+`<app-data>/practice/`: `state.json` (preferences, sounds, tempo per
+exercise) and `routines/<date>.json`.
+
 ## Bridge protocol
 
 JSON over HTTP/1.1 on `127.0.0.1:<port>`, header `Authorization: Bearer <token>`.
