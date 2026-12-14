@@ -336,6 +336,33 @@ McpBridge::Response McpBridge::handle(const juce::String& method, const juce::St
 
   if (path == "/set-params") return setParams(body);
 
+  if (path == "/night-mode") {
+    // Every field optional: { enabled?, ceiling_db?, squash?, headphone? }.
+    const auto setPlain = [this](const char* id, float plain) {
+      if (auto* param = processor.getParameters().getParameter(id)) {
+        param->beginChangeGesture();
+        param->setValueNotifyingHost(param->convertTo0to1(plain));
+        param->endChangeGesture();
+      }
+    };
+    const auto asFloat = [](const juce::var& v) {
+      return v.isBool() ? (static_cast<bool>(v) ? 1.0f : 0.0f) : static_cast<float>(static_cast<double>(v));
+    };
+    if (body.hasProperty("ceiling_db")) {
+      const float db = asFloat(body["ceiling_db"]);
+      if (db < NightMode::kCeilingMinDb || db > NightMode::kCeilingMaxDb)
+        return error(400, "`ceiling_db` must be between " + juce::String(NightMode::kCeilingMinDb) + " and " +
+                              juce::String(NightMode::kCeilingMaxDb));
+      setPlain("nightCeiling", db);
+    }
+    if (body.hasProperty("squash")) setPlain("nightSquash", juce::jlimit(0.0f, 1.0f, asFloat(body["squash"])));
+    if (body.hasProperty("headphone")) setPlain("nightHeadphone", static_cast<bool>(body["headphone"]) ? 1.0f : 0.0f);
+    if (body.hasProperty("enabled")) setPlain("nightEnabled", static_cast<bool>(body["enabled"]) ? 1.0f : 0.0f);
+    auto* out = new juce::DynamicObject();
+    out->setProperty("night", nightPayload());
+    return ok(out);
+  }
+
   if (path == "/remove-block") {
     if (!processor.removeChainBlock(str("block_id").toStdString())) return error(400, "unknown block");
     return ok();
@@ -438,7 +465,23 @@ juce::var McpBridge::statusPayload() {
   out->setProperty("instance", juce::var(instance));
   out->setProperty("chain", processor.getChainState(-1));
   out->setProperty("params", parameterList());
+  out->setProperty("night", nightPayload());
   return juce::var(out);
+}
+
+juce::var McpBridge::nightPayload() {
+  auto& apvts = processor.getParameters();
+  const auto plain = [&apvts](const char* id) {
+    auto* p = apvts.getParameter(id);
+    return p != nullptr ? p->convertFrom0to1(p->getValue()) : 0.0f;
+  };
+  auto* night = new juce::DynamicObject();
+  night->setProperty("enabled", plain("nightEnabled") > 0.5f);
+  night->setProperty("ceiling_db", plain("nightCeiling"));
+  night->setProperty("squash", plain("nightSquash"));
+  night->setProperty("headphone", plain("nightHeadphone") > 0.5f);
+  night->setProperty("gain_reduction_db", processor.getNightModeReductionDb());
+  return juce::var(night);
 }
 
 McpBridge::Response McpBridge::setParams(const juce::var& body) {

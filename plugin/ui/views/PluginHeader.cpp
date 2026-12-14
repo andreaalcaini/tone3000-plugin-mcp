@@ -37,7 +37,9 @@ PluginHeader::PluginHeader(Services& services)
       logo_(std::make_unique<LogoLink>()),
       presetBar_(services),
       snapshotBar_(services),
-      tuner_(custom_icons::kTuningFork, 28, 18) {
+      tuner_(custom_icons::kTuningFork, 28, 18),
+      night_(custom_icons::kMoon, 28, 18),
+      nightEnabled_(services.backend, "nightEnabled") {
   addAndMakeVisible(*logo_);
   addAndMakeVisible(presetBar_);
   addAndMakeVisible(snapshotBar_);
@@ -53,6 +55,12 @@ PluginHeader::PluginHeader(Services& services)
     if (onToggleTuner) onToggleTuner(!tunerShown_);
   };
   tools_.addAndMakeVisible(tuner_);
+
+  night_.setHelpText(help::text(help::Key::nightMode));
+  night_.onClick = [this] { nightEnabled_.set(!nightEnabled_.boolValue()); };
+  nightEnabled_.onChange = [this] { syncNight(); };
+  tools_.addAndMakeVisible(night_);
+  syncNight();
 
   undo_.setHelpText(help::text(help::Key::undo));
   undo_.onClick = [this] {
@@ -83,7 +91,7 @@ PluginHeader::PluginHeader(Services& services)
   presetBar_.setExplicitFocusOrder(3);
   tools_.setExplicitFocusOrder(4);
   int order = 1;
-  for (juce::Component* c : std::initializer_list<juce::Component*>{&stereo_, &tuner_, &undo_, &redo_, &account_})
+  for (juce::Component* c : std::initializer_list<juce::Component*>{&stereo_, &tuner_, &night_, &undo_, &redo_, &account_})
     c->setExplicitFocusOrder(order++);
 
   services_.chain.addListener(this);
@@ -117,6 +125,15 @@ void PluginHeader::setTunerShown(bool shown) {
   tuner_.setFillWhenActive(shown);
 }
 
+void PluginHeader::syncNight() {
+  const bool on = nightEnabled_.boolValue();
+  night_.setActive(on);
+  night_.setFillWhenActive(on);
+  night_.setToggleable(true);
+  night_.setToggleState(on, juce::dontSendNotification);
+  night_.repaint();
+}
+
 void PluginHeader::chainChanged(const ChainState& state) {
   undo_.setEnabled(state.canUndo);
   redo_.setEnabled(state.canRedo);
@@ -144,11 +161,13 @@ void PluginHeader::resized() {
   logo_->setBounds(area.getX(), cy - kLogoHeight / 2, kLogoWidth, kLogoHeight);
   tools_.setBounds(getLocalBounds());  // placed in header coordinates, then fitted
 
-  // Right group, laid out from the right edge: account · undo/redo · tuner ·
-  // stereo · presets, 40px apart (16px inside the undo/redo pair).
+  // Right group, laid out from the right edge: account · undo/redo · night ·
+  // tuner (a tight pair) ·
+  // stereo · presets, 40px apart (16px inside the pairs).
   int x = place(account_, area.getRight()) - kGroupGap;
   x = place(redo_, x) - kPairGap;
   x = place(undo_, x) - kGroupGap;
+  x = place(night_, x) - kPairGap;
   x = place(tuner_, x) - kGroupGap;
   x = place(stereo_, x) - kPresetGap;
   tools_.fitToChildren();

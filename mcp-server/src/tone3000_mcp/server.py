@@ -47,6 +47,14 @@ Practice diary: the plugin logs how long the player plays and with which
 tones. practice_stats reports it (time per day, streak, sessions, favourite
 tones), add_practice_note keeps a diary note, tone_of_the_day proposes one
 new tone a day (the same one all day) that can then be loaded with load_tone.
+
+
+Night mode (night_mode) is for playing on headphones at low volume: headphone
+voicing (crossfeed + softer treble), soft compression and a hard output
+ceiling, as the last stage of the plugin. It is monitoring state: presets do
+not store it and loading a preset leaves it on. When asked to set up for quiet
+or late-night headphone playing, turn it on and make sure the chain has a cab
+(the tool reports lanes without one; add a cab IR with search_tones gear=cab).
 """
 
 # httpx logs every request at INFO; keep stderr for real problems.
@@ -337,6 +345,52 @@ async def set_faceplate(params: dict[str, float | bool], port: int | None = None
         return await bridge.call("POST", "/set-params", {"params": params}, port=port)
     except BridgeError as e:
         return _fail(e)
+
+
+@mcp.tool()
+async def night_mode(
+    enabled: bool = True,
+    ceiling_db: float | None = None,
+    squash: float | None = None,
+    headphone: bool | None = None,
+    port: int | None = None,
+) -> dict:
+    """Night mode: play on headphones at midnight without surprises. The last
+    stage of the plugin: headphone voicing (crossfeed so hard-panned stereo
+    chains do not tire the ears, and a gentle -3 dB treble shelf at 6 kHz),
+    a soft compressor that evens out pick attacks, and a peak limiter whose
+    ceiling the output can never cross, whatever the output knob says.
+
+    enabled: turn it on/off. ceiling_db: the hard output ceiling in dBFS,
+    -40..-6 (default -18; -24 or lower is very quiet). squash: compression
+    amount 0..1 (0 = limiter only, 0.5 default, 1 = heavy). headphone:
+    crossfeed + treble softening (default on). Omitted settings are kept.
+
+    It is not stored in presets, so it stays on while presets change. The
+    reply says whether every chain lane goes through a cab: an amp head
+    without a cab IR sounds harsh on headphones, so add one (search_tones with
+    gear=["cab"]) when `lanes_without_cab` is not empty."""
+    body: dict[str, Any] = {"enabled": enabled}
+    if ceiling_db is not None:
+        body["ceiling_db"] = ceiling_db
+    if squash is not None:
+        body["squash"] = squash
+    if headphone is not None:
+        body["headphone"] = headphone
+    try:
+        out = await bridge.call("POST", "/night-mode", body, port=port)
+        if not out.get("ok", True):
+            return out
+        status = await bridge.call("GET", "/status", port=port)
+    except BridgeError as e:
+        return _fail(e)
+    result = {"ok": True, "night_mode": out.get("night"), **rig.cab_check(rig.rig_summary(status))}
+    if enabled and result["lanes_without_cab"]:
+        result["advice"] = (
+            "No cab in lane(s) " + ", ".join(result["lanes_without_cab"]) + ": on headphones an amp "
+            "without a cabinet sounds fizzy. Load a cab IR after the amp (search_tones gear=['cab'])."
+        )
+    return result
 
 
 @mcp.tool()

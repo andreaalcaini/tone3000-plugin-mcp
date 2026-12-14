@@ -85,3 +85,23 @@ def test_tone_card_trims():
     assert card["creator"] == "me" and card["makes"] == ["Marshall"] and card["tags"] == ["metal"]
     assert len(card["description"]) == 280
     assert "images" not in card
+
+
+def test_rig_summary_reports_night_mode():
+    status = dict(STATUS, night={"enabled": True, "ceiling_db": -18.0})
+    assert rig.rig_summary(status)["night_mode"]["enabled"] is True
+    assert "night_mode" not in rig.rig_summary(STATUS)
+
+
+def test_cab_check():
+    # The amp-only rig above has no cab.
+    assert rig.cab_check(rig.rig_summary(STATUS)) == {"has_cab": False, "lanes_without_cab": ["left"]}
+    with_ir = {"lanes": {"left": [
+        {"kind": "tone", "format": "nam", "gear": "amp"},
+        {"kind": "tone", "format": "ir", "gear": "cab"},
+    ]}}
+    assert rig.cab_check(with_ir)["has_cab"] is True
+    full_rig = {"lanes": {"left": [{"kind": "tone", "format": "nam", "gear": "amp-cab"}]}}
+    assert rig.cab_check(full_rig)["has_cab"] is True
+    empty = {"lanes": {"left": [{"kind": "empty"}]}}
+    assert rig.cab_check(empty)["has_cab"] is True

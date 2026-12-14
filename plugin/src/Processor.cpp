@@ -192,6 +192,10 @@ void TONE3000Processor::resolveParamRefs() {
   paramRefs.pitchTonality = get("pitchTonality");
   paramRefs.pitchWindow = get("pitchWindow");
   paramRefs.pitchMix = get("pitchMix");
+  paramRefs.nightEnabled = get("nightEnabled");
+  paramRefs.nightCeiling = get("nightCeiling");
+  paramRefs.nightSquash = get("nightSquash");
+  paramRefs.nightHeadphone = get("nightHeadphone");
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout TONE3000Processor::createParameterLayout() {
@@ -397,6 +401,20 @@ juce::AudioProcessorValueTreeState::ParameterLayout TONE3000Processor::createPar
   // Dry/wet Mix: the same linear blend as a block's Mix (0 = dry, 1 = the
   // pure shift, the default), so the dry signal can be mixed back in.
   layout.add(normParam("pitchMix", 44, 1.0f));
+
+  // Night mode (header moon button; see NightMode.h): headphone voicing,
+  // soft compression and a hard output ceiling, the very last stage. Like
+  // the chain solos it is monitoring state, not tone, so presets leave it
+  // alone: browsing presets at midnight never brings back full volume.
+  layout.add(std::make_unique<juce::AudioParameterBool>(
+      juce::ParameterID{"nightEnabled", 45}, "nightEnabled", false));
+  layout.add(std::make_unique<juce::AudioParameterFloat>(
+      juce::ParameterID{"nightCeiling", 46}, "nightCeiling",
+      juce::NormalisableRange<float>(NightMode::kCeilingMinDb, NightMode::kCeilingMaxDb, 0.1f),
+      NightMode::kCeilingDefaultDb, juce::AudioParameterFloatAttributes().withLabel("dB")));
+  layout.add(normParam("nightSquash", 47, NightMode::kSquashDefault));
+  layout.add(std::make_unique<juce::AudioParameterBool>(
+      juce::ParameterID{"nightHeadphone", 48}, "nightHeadphone", true));
 
   return layout;
 }
@@ -1006,6 +1024,8 @@ void TONE3000Processor::prepareToPlay(double sampleRate, int samplesPerBlock) {
   stereoOffset.prepare(sampleRate, samplesPerBlock);
   autoOffset.prepare(sampleRate);
   inputGate.prepare(sampleRate);
+  nightMode.setEnabled(cacheNightEnabled);
+  nightMode.prepare(sampleRate, samplesPerBlock);
 
   // Chain-edit fade: host-rate. Primed audible normally, but a device can
   // start while a fade session holds the chain (launch: state restore arms
@@ -1229,6 +1249,10 @@ void TONE3000Processor::updateCachedParameters() {
   // value is already denormalised (stored as a float); round so it lands
   // exactly on its step. The tonality knob's top end means off.
   cachePitchEnabled = loadBool(paramRefs.pitchEnabled);
+  cacheNightEnabled = loadBool(paramRefs.nightEnabled);
+  cacheNight.ceilingDb = paramRefs.nightCeiling->load();
+  cacheNight.squash = paramRefs.nightSquash->load();
+  cacheNight.headphone = loadBool(paramRefs.nightHeadphone);
   const float semitones = paramRefs.pitchSemitones->load();
   cachePitch.semitones = loadBool(paramRefs.pitchStep) ? std::round(semitones) : semitones;
   const float tonalityHz = paramRefs.pitchTonality->load();
@@ -2271,6 +2295,21 @@ void TONE3000Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
         r[i] *= g;
         peakR = std::max(peakR, std::abs(r[i]));
       }
+    }
+    // Night mode: the last word on level (see NightMode.h). Meters re-read
+    // its output so they show what actually reaches the headphones.
+    nightMode.setEnabled(cacheNightEnabled);
+    if (nightMode.isRunning()) {
+      T3K_PROFILE_STAGE("Night");
+      nightMode.setParams(cacheNight);
+      nightMode.process(l, r, numSamples);
+      peakL = peakR = 0.0f;
+      for (int i = 0; i < numSamples; ++i) {
+        peakL = std::max(peakL, std::abs(l[i]));
+        if (r) peakR = std::max(peakR, std::abs(r[i]));
+      }
+    } else {
+      nightMode.process(l, r, 0);  // clears the reduction readout
     }
     if (numChannels < 2) 
       peakR = peakL;
