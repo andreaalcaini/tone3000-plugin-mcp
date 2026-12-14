@@ -6,6 +6,7 @@
 
 #include "AccountMenu.h"
 #include "PresetBar.h"
+#include "SnapshotBar.h"
 #include "StereoModeToggle.h"
 #include "core/Design.h"
 #include "services/Services.h"
@@ -23,6 +24,7 @@ public:
   ~PluginHeader() override;
 
   PresetBar& presetBar() { return presetBar_; }
+  SnapshotBar& snapshotBar() { return snapshotBar_; }
 
   void setTunerShown(bool shown);
   void focusTunerButton() { if (tuner_.isShowing()) tuner_.grabKeyboardFocus(); }
@@ -47,6 +49,7 @@ private:
   juce::String avatarUrl_;
   std::unique_ptr<LogoLink> logo_;
   PresetBar presetBar_;
+  SnapshotBar snapshotBar_;
   StereoModeToggle stereo_;
   IconButton tuner_;
   IconButton undo_{Icon::Undo2, 28};

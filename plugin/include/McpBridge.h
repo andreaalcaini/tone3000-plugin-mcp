@@ -30,6 +30,11 @@
 //   POST /save-preset   { name }
 //   POST /load-preset   { id }
 //   POST /undo, /redo
+//   GET  /snapshots                 quick snapshot slots (1-based on the wire)
+//   POST /snapshot/save    { slot, name? }
+//   POST /snapshot/recall  { slot }
+//   POST /snapshot/clear   { slot }
+//   POST /snapshot/rename  { slot, name }
 #pragma once
 
 #include <juce_core/juce_core.h>
@@ -74,6 +79,7 @@ private:
   juce::var statusPayload();
   juce::var parameterList();
   Response setParams(const juce::var& body);
+  Response snapshot(const juce::String& action, const juce::var& body);
 
   TONE3000Processor& processor;
   std::unique_ptr<juce::StreamingSocket> listener;

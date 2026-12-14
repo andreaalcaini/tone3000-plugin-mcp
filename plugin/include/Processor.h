@@ -534,6 +534,23 @@ public:
   // untouched) when the state is already at default.
   bool resetToDefault();
 
+  // Quick snapshots (ProcessorSnapshots.cpp). Four slots per instance
+  // (default names Clean, Crunch, Lead, Ambient), each holding a whole rig
+  // the way a preset does: chain snapshot with embedded model bytes plus the
+  // faceplate parameters. They live in the plugin state (DAW project /
+  // standalone autosave), not in the preset folder, and recall goes through
+  // the same gapless staged switch as a preset load (one undo step). Slots
+  // are 0-based here; the UI and the MCP bridge show them as 1..4.
+  static constexpr int kNumSnapshots = 4;
+  static juce::String defaultSnapshotName(int slot);
+  // { active: slot or -1, slots: [{ slot, name, filled, savedAt }] }
+  juce::var getSnapshots() const;
+  // Store the current rig in `slot` (overwrites). A non-blank `name` renames it.
+  bool saveSnapshot(int slot, const juce::String& name = {});
+  bool recallSnapshot(int slot);
+  bool clearSnapshot(int slot);
+  bool renameSnapshot(int slot, const juce::String& name);
+
   // Where user presets are saved (Settings > Presets opens it).
   juce::File getUserPresetsDir() const { return presetManager.userPresetsDir(); }
   PresetManager presetStoreForTransfer() const { return presetManager; }
@@ -1007,6 +1024,23 @@ private:
   // at its default. Ships as getChainState's `atDefault`, which greys the
   // top bar's New button. Caller must hold chainMutex.
   bool isChainAtDefault() const;
+
+  // A preset-shaped tree of the live rig (chain with model bytes + the
+  // preset-managed parameters), shared by savePreset and saveSnapshot.
+  juce::ValueTree capturePresetTree();
+  // Staged switch to an in-memory preset tree (loadPreset's body; a
+  // snapshot recall uses it too). `presetId` becomes the active preset.
+  bool loadPresetTree(const juce::String& presetId, const juce::ValueTree& preset);
+  // Snapshot slots, guarded by chainMutex. An invalid tree is an empty slot.
+  struct SnapshotSlot {
+    juce::String name;
+    juce::ValueTree preset;
+    juce::int64 savedAt = 0;
+  };
+  std::array<SnapshotSlot, kNumSnapshots> snapshotSlots;
+  int activeSnapshot = -1;  // last saved / recalled slot; -1 after a preset load or reset
+  void writeSnapshotsToState(juce::ValueTree& state) const;
+  void readSnapshotsFromState(const juce::ValueTree& state);
 
   PresetManager presetManager;
   // Shown in the preset pill; guarded by chainMutex (written on the message

@@ -244,4 +244,16 @@ bool ChainStore::resetToDefault() {
   return run([&] { return backend_.resetToDefault(); });
 }
 
+bool ChainStore::saveSnapshot(int slot) {
+  return run([&] { return backend_.saveSnapshot(slot); });
+}
+
+bool ChainStore::recallSnapshot(int slot) {
+  return run([&] { return backend_.recallSnapshot(slot); });
+}
+
+bool ChainStore::clearSnapshot(int slot) {
+  return run([&] { return backend_.clearSnapshot(slot); });
+}
+
 }  // namespace t3k::ui

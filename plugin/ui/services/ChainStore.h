@@ -83,6 +83,9 @@ public:
   bool undo();
   bool redo();
   bool resetToDefault();
+  bool saveSnapshot(int slot);
+  bool recallSnapshot(int slot);
+  bool clearSnapshot(int slot);
 
 private:
   void tick() override;

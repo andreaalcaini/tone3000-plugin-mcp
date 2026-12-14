@@ -151,6 +151,11 @@ std::map<Key, String> buildTable() {
       U("MIDI PC: show each preset’s program change number. Prev/Next and PC follow the list order.");
   t[Key::presetPc] = U("PC: the MIDI program change number that loads this preset.");
 
+  // Quick snapshots
+  t[Key::snapshotSave] = U("Save Snapshot: store the current rig in this slot. Replaces what it held.");
+  t[Key::snapshotRecall] = U("Recall Snapshot: switch to the rig stored in this slot.");
+  t[Key::snapshotClear] = U("Clear Snapshot: empty this slot.");
+
   // Tone browser
   t[Key::browserSearch] = U("Search: find tones on TONE3000 by title, gear, tags or creator.");
   t[Key::browserSearchProfile] = U("Search: find tones in this list by title.");

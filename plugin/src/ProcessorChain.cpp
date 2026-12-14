@@ -1397,6 +1397,8 @@ juce::var TONE3000Processor::getChainState(int knownRevision) const {
     preset->setProperty("name", presetName);
     state->setProperty("preset", juce::var(preset.get()));
   }
+  // Quick snapshot slots (names, filled, active); see ProcessorSnapshots.cpp.
+  state->setProperty("snapshots", getSnapshots());
   state->setProperty("stereoEnabled", stereo);
   // The block playing an auditioned tone, while one is up (see
   // beginAudition): a tone block of the lanes below that is not part of the

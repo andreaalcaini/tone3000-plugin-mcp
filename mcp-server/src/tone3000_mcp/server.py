@@ -27,6 +27,10 @@ is loaded (block ids, empty slots, gains, EQ). An amp head usually wants a cab
 IR after it; a full rig (amp-cab) does not. Use set_block to set gains (dB),
 mix and EQ of a block, set_faceplate for global controls (gate, tone stack,
 input/output level), save_preset to store the rig as a .t3kpreset.
+Quick snapshots: four slots per plugin instance (default Clean, Crunch, Lead,
+Ambient) saved with the project, for switching sounds instantly mid-song.
+Build a sound, then save_snapshot(slot) it; recall_snapshot(slot or name)
+switches back. list_snapshots shows what each slot holds.
 Edits are undoable with undo.
 """
 
@@ -382,6 +386,68 @@ async def load_preset(preset_id: str, port: int | None = None) -> dict:
         return await bridge.call("POST", "/load-preset", {"id": preset_id}, port=port)
     except BridgeError as e:
         return _fail(e)
+
+
+# ---------------------------------------------------------------------------
+# Quick snapshots
+# ---------------------------------------------------------------------------
+
+
+async def _snapshot_call(action: str, slot: int | str, port: int | None, name: str | None = None) -> dict:
+    try:
+        current = None
+        if not (isinstance(slot, int) or str(slot).strip().isdigit()):
+            current = (await bridge.call("GET", "/snapshots", port=port)).get("snapshots")
+        n = rig.resolve_snapshot_slot(slot, current)
+        body: dict[str, Any] = {"slot": n}
+        if name:
+            body["name"] = name
+        out = await bridge.call("POST", f"/snapshot/{action}", body, port=port)
+    except (BridgeError, ValueError) as e:
+        return _fail(e)
+    result = {"ok": bool(out.get("ok", True)), "slot": n, "snapshots": rig.snapshot_view(out.get("snapshots"))}
+    if "error" in out:
+        result["error"] = out["error"]
+    return result
+
+
+@mcp.tool()
+async def list_snapshots(port: int | None = None) -> dict:
+    """The plugin's four quick snapshot slots (1..4): name, whether it holds
+    a rig, the preset it was taken from, and which slot is active."""
+    try:
+        out = await bridge.call("GET", "/snapshots", port=port)
+    except BridgeError as e:
+        return _fail(e)
+    return {"ok": True, **(rig.snapshot_view(out.get("snapshots")) or {})}
+
+
+@mcp.tool()
+async def save_snapshot(slot: int | str, name: str | None = None, port: int | None = None) -> dict:
+    """Store the current rig (chain with models + faceplate) in a quick
+    snapshot slot, replacing what it held. slot: 1..4 or a slot name
+    ("Clean", "Crunch", "Lead", "Ambient" by default). name renames the slot.
+    Snapshots are saved with the DAW project / standalone session."""
+    return await _snapshot_call("save", slot, port, name)
+
+
+@mcp.tool()
+async def recall_snapshot(slot: int | str, port: int | None = None) -> dict:
+    """Switch the plugin to a quick snapshot (gapless, undoable). slot: 1..4
+    or its name (e.g. "Lead")."""
+    return await _snapshot_call("recall", slot, port)
+
+
+@mcp.tool()
+async def rename_snapshot(slot: int | str, name: str, port: int | None = None) -> dict:
+    """Rename a quick snapshot slot (1..4 or its current name)."""
+    return await _snapshot_call("rename", slot, port, name)
+
+
+@mcp.tool()
+async def clear_snapshot(slot: int | str, port: int | None = None) -> dict:
+    """Empty a quick snapshot slot (1..4 or its name)."""
+    return await _snapshot_call("clear", slot, port)
 
 
 # ---------------------------------------------------------------------------

@@ -20,6 +20,13 @@ MidiMapper::BlockPowerTarget MidiMapper::blockPowerTargetFor(const juce::String&
   return {position - 1, right};
 }
 
+int MidiMapper::snapshotSlotFor(const juce::String& targetId) {
+  if (!targetId.startsWith("snapshot") || targetId.length() != 9)
+    return -1;
+  const int slot = targetId.getLastCharacter() - '1';
+  return slot >= 0 && slot < 4 ? slot : -1;
+}
+
 //==============================================================================
 // Audio thread
 
@@ -107,6 +114,10 @@ void MidiMapper::applyEvent(Mapping& mapping, const juce::MidiMessage& msg) {
         return;
       case Kind::tuner:
         pendingTunerToggles.fetch_add(1);
+        triggerAsyncUpdate();
+        return;
+      case Kind::snapshot:
+        pendingSnapshot.store(mapping.snapshotSlot);
         triggerAsyncUpdate();
         return;
       case Kind::presetStep:
@@ -214,7 +225,9 @@ MidiMapper::Mapping MidiMapper::makeMapping(const juce::String& targetId, Source
   const int presetDelta = targetId == kPresetNextTarget   ? 1
                           : targetId == kPresetPrevTarget ? -1
                                                           : 0;
+  const int snapshotSlot = snapshotSlotFor(targetId);
   const Kind kind = presetDelta != 0          ? Kind::presetStep
+                    : snapshotSlot >= 0         ? Kind::snapshot
                     : targetId == kStereoTarget ? Kind::stereoMode
                     : targetId == kTunerTarget  ? Kind::tuner
                     : block.index >= 0          ? Kind::blockPower
@@ -223,7 +236,9 @@ MidiMapper::Mapping MidiMapper::makeMapping(const juce::String& targetId, Source
   jassert(kind != Kind::parameter || param != nullptr);  // callers validate the id first
   const bool toggle = kind != Kind::parameter || source == Source::note ||
                       (param != nullptr && param->isBoolean());
-  return {targetId, kind, param, block.index, block.right, presetDelta, source, number, toggle};
+  Mapping mapping{targetId, kind, param, block.index, block.right, presetDelta, source, number, toggle};
+  mapping.snapshotSlot = snapshotSlot;
+  return mapping;
 }
 
 void MidiMapper::notifyChanged() {
@@ -269,6 +284,9 @@ void MidiMapper::handleAsyncUpdate() {
 
   if (const int steps = pendingPresetSteps.exchange(0); steps != 0 && onPresetStep)
     onPresetStep(steps);
+
+  if (const int slot = pendingSnapshot.exchange(-1); slot >= 0 && onSnapshotRecall)
+    onSnapshotRecall(slot);
 
   // 3. Tell the UI, but only when the map/learn state actually moved;
   //    performance events alone shouldn't cause settings re-pulls.

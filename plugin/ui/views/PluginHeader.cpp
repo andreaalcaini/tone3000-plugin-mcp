@@ -14,6 +14,7 @@ namespace {
 constexpr int kPadX = 24;
 constexpr int kGroupGap = 40;  // between header items
 constexpr int kPairGap = 16;   // tight pairs (undo/redo)
+constexpr int kPresetGap = 24;  // presets ↔ stereo, tighter to fit the snapshots
 constexpr int kLogoWidth = 160;
 constexpr int kLogoHeight = 24;  // 160 * 32 / 210, rounded like the browser
 }  // namespace
@@ -35,9 +36,11 @@ PluginHeader::PluginHeader(Services& services)
     : services_(services),
       logo_(std::make_unique<LogoLink>()),
       presetBar_(services),
+      snapshotBar_(services),
       tuner_(custom_icons::kTuningFork, 28, 18) {
   addAndMakeVisible(*logo_);
   addAndMakeVisible(presetBar_);
+  addAndMakeVisible(snapshotBar_);
 
   stereo_.onToggle = [this](bool stereo) {
     if (onStereoToggle) onStereoToggle(stereo);
@@ -76,8 +79,9 @@ PluginHeader::PluginHeader(Services& services)
 
   // Left to right, as the bar reads (JUCE would sort by top edge first).
   logo_->setExplicitFocusOrder(1);
-  presetBar_.setExplicitFocusOrder(2);
-  tools_.setExplicitFocusOrder(3);
+  snapshotBar_.setExplicitFocusOrder(2);
+  presetBar_.setExplicitFocusOrder(3);
+  tools_.setExplicitFocusOrder(4);
   int order = 1;
   for (juce::Component* c : std::initializer_list<juce::Component*>{&stereo_, &tuner_, &undo_, &redo_, &account_})
     c->setExplicitFocusOrder(order++);
@@ -146,9 +150,13 @@ void PluginHeader::resized() {
   x = place(redo_, x) - kPairGap;
   x = place(undo_, x) - kGroupGap;
   x = place(tuner_, x) - kGroupGap;
-  x = place(stereo_, x) - kGroupGap;
+  x = place(stereo_, x) - kPresetGap;
   tools_.fitToChildren();
-  place(presetBar_, x);
+  x = place(presetBar_, x);
+  // Snapshots centred in the space between the logo and the preset bar.
+  const int gapLeft = logo_->getRight();
+  snapshotBar_.setBounds(gapLeft + (x - gapLeft - snapshotBar_.getWidth()) / 2,
+                         cy - snapshotBar_.getHeight() / 2, snapshotBar_.getWidth(), snapshotBar_.getHeight());
 }
 
 }  // namespace t3k::ui

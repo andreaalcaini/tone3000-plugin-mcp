@@ -159,10 +159,43 @@ def rig_summary(status: dict) -> dict:
         "stereo": chain.get("stereoEnabled"),
         "routing": {"branch": "branch" in chain, "merge": "merge" in chain},
         "preset": chain.get("preset"),
+        "snapshots": snapshot_view(chain.get("snapshots")),
         "can_undo": chain.get("canUndo"),
         "lanes": lanes,
         "faceplate": params,
     }
+
+
+def snapshot_view(snapshots: Any) -> dict | None:
+    """The plugin's snapshot payload ({active, slots}, 0-based) as the user
+    sees it: slots numbered 1..4, active as a slot number or None."""
+    if not isinstance(snapshots, dict):
+        return None
+    slots = []
+    for s in snapshots.get("slots") or []:
+        view = {"slot": int(s.get("slot", 0)) + 1, "name": s.get("name"), "filled": bool(s.get("filled"))}
+        if s.get("fromPreset"):
+            view["from_preset"] = s["fromPreset"]
+        if s.get("savedAt"):
+            view["saved_at"] = s["savedAt"]
+        slots.append(view)
+    active = snapshots.get("active", -1)
+    return {"active": active + 1 if isinstance(active, int) and active >= 0 else None, "slots": slots}
+
+
+def resolve_snapshot_slot(slot: int | str, snapshots: Any) -> int:
+    """A 1-based slot from a number (1..4, or "2") or a slot name ("Lead",
+    case-insensitive). Raises ValueError when nothing matches."""
+    if isinstance(slot, int) or (isinstance(slot, str) and slot.strip().isdigit()):
+        n = int(slot)
+        if 1 <= n <= 4:
+            return n
+        raise ValueError("slot must be 1..4")
+    wanted = str(slot).strip().casefold()
+    for s in (snapshot_view(snapshots) or {}).get("slots", []):
+        if str(s.get("name", "")).casefold() == wanted:
+            return s["slot"]
+    raise ValueError(f"no snapshot named {slot!r}")
 
 
 def find_block(status: dict, block_id: str) -> dict | None:
