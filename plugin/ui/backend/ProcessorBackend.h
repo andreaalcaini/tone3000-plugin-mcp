@@ -74,6 +74,9 @@ public:
   bool renamePreset(const juce::String& presetId, const juce::String& newName) override;
   bool deletePreset(const juce::String& presetId) override;
   bool movePreset(const juce::String& presetId, int delta) override;
+  bool saveSnapshot(int slot) override;
+  bool recallSnapshot(int slot) override;
+  bool clearSnapshot(int slot) override;
 
   void exportPresetBackup(const juce::File& file, PresetTransferDone done) override;
   void importPresets(const juce::Array<juce::URL>& urls, PresetTransferDone done) override;

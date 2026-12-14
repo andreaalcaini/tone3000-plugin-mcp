@@ -103,6 +103,12 @@ public:
   virtual bool deletePreset(const juce::String& presetId) = 0;
   virtual bool movePreset(const juce::String& presetId, int delta) = 0;
 
+  // Quick snapshots (four per-instance slots, 0-based; see Processor.h).
+  // Defaults: unavailable (previews without a processor).
+  virtual bool saveSnapshot(int /*slot*/) { return false; }
+  virtual bool recallSnapshot(int /*slot*/) { return false; }
+  virtual bool clearSnapshot(int /*slot*/) { return false; }
+
   // Completion runs on the message thread. File work runs in the background.
   using PresetTransferDone = std::function<void(juce::Result)>;
   virtual void exportPresetBackup(const juce::File&, PresetTransferDone done) {

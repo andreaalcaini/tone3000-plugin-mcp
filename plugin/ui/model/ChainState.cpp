@@ -190,6 +190,13 @@ ChainState ChainState::parse(const juce::var& v) {
   s.auditionBlockId = str(v, "auditionBlockId").toStdString();
   if (v["preset"].isObject())
     s.preset = ActivePreset{str(v["preset"], "id"), str(v["preset"], "name")};
+  if (v["snapshots"].isObject()) {
+    s.activeSnapshot = integer(v["snapshots"], "active", -1);
+    s.snapshots = list<SnapshotSlot>(v["snapshots"], "slots", [](const juce::var& slot) {
+      return SnapshotSlot{integer(slot, "slot"), str(slot, "name"), boolean(slot, "filled"),
+                          str(slot, "fromPreset")};
+    });
+  }
   s.stereoEnabled = boolean(v, "stereoEnabled");
   s.activeSide = chainSideFromString(str(v, "activeSide", "left"));
   s.stereoInput = boolean(v, "stereoInput");

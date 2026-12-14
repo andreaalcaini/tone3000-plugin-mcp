@@ -162,6 +162,14 @@ struct ActivePreset {
   juce::String name;
 };
 
+// One quick-snapshot slot (Processor::getSnapshots), 0-based.
+struct SnapshotSlot {
+  int slot = 0;
+  juce::String name;
+  bool filled = false;
+  juce::String fromPreset;  // the preset it was taken from, if any
+};
+
 // The rig's routing. A branched rig runs the blocks of `chainHead` once and
 // feeds both chains from them; a merged rig joins the chains and runs the
 // blocks of `chainTail` on the result. `mono`: the chains are summed to one
@@ -182,6 +190,8 @@ struct ChainState {
   // like any other, but not part of the chain until it is kept.
   std::string auditionBlockId;
   std::optional<ActivePreset> preset;
+  std::vector<SnapshotSlot> snapshots;
+  int activeSnapshot = -1;
   bool stereoEnabled = false;
   ChainSide activeSide = ChainSide::left;
   bool stereoInput = false;

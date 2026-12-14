@@ -42,6 +42,7 @@ PluginRoot::PluginRoot(Services& services)
   header_.onRedo = [this] { closeTunerThen([&] { services_.chain.redo(); }); };
   header_.presetBar().beforeSave = [this] { closeTunerThen({}); };
   header_.presetBar().beforeLoad = [this] { showChainThen({}); };
+  header_.snapshotBar().beforeRecall = [this] { showChainThen({}); };
   header_.presetBar().onReset = [this] { showChainThen([&] { services_.chain.resetToDefault(); }); };
 
   banner_.onAction = [this](BannerAction action) { handleBannerAction(action); };

@@ -300,6 +300,8 @@ void TONE3000Processor::getStateInformation(juce::MemoryBlock& destData) {
     // referenced models' bytes embedded so the project reopens offline
     // (see serializeChainToTree for what qualifies).
     state.appendChild(captureChainSnapshot(true), nullptr);
+    // The four quick snapshots travel with the session (ProcessorSnapshots.cpp).
+    writeSnapshotsToState(state);
   }
 
   // Magic-prefixed binary ValueTree stream. I picked binary over XML so the
@@ -390,6 +392,7 @@ void TONE3000Processor::setStateInformation(const void* data, int sizeInBytes) {
     pendingAddSide = ChainSide::Left;
     activePresetId = state.getProperty("activePresetId").toString();
     activePresetName = state.getProperty("activePresetName").toString();
+    readSnapshotsFromState(state);
     // A project/state load replaces the whole session; undoing across it
     // would resurrect chains the user never saw in this session.
     chainHistory.clear();

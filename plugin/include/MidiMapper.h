@@ -111,10 +111,13 @@ public:
   /** A mapped tuner control fired (net of parity coalescing). Set by the
       editor, which owns the tuner screen. */
   std::function<void()> onTunerToggle;
+  /** A mapped quick-snapshot control fired: recall slot 0..3 (last press
+      wins when several land before the message thread runs). */
+  std::function<void(int slot)> onSnapshotRecall;
 
 private:
   enum class Source : int { cc = 0, note = 1 };
-  enum class Kind : int { parameter = 0, blockPower = 1, stereoMode = 2, presetStep = 3, tuner = 4 };
+  enum class Kind : int { parameter = 0, blockPower = 1, stereoMode = 2, presetStep = 3, tuner = 4, snapshot = 5 };
 
   /** Virtual target id for the chain's stereo on/off (chain state, not an
       APVTS parameter; the UI catalog uses the same id). */
@@ -125,6 +128,9 @@ private:
   static constexpr const char* kPresetNextTarget = "presetNext";
   /** Virtual target id for the tuner screen (the UI catalog uses the same id). */
   static constexpr const char* kTunerTarget = "tuner";
+  /** Quick-snapshot recall: "snapshot1".."snapshot4" (the UI catalog uses
+      the same ids). Triggers: each press recalls that slot. */
+  static int snapshotSlotFor(const juce::String& targetId);
 
   struct Mapping {
     juce::String targetId;
@@ -139,6 +145,7 @@ private:
     // Audio-thread scratch for CC press detection (see applyEvent): the last
     // controller value seen for this mapping, -1 before the first event.
     int lastCcValue = -1;
+    int snapshotSlot = -1;  // Kind::snapshot only: 0..3
   };
 
   static Source sourceFromString(const juce::String& s) {
@@ -159,7 +166,7 @@ private:
   bool isValidTarget(const juce::String& targetId) const {
     return blockPowerTargetFor(targetId).index >= 0 || targetId == kStereoTarget ||
            targetId == kPresetPrevTarget || targetId == kPresetNextTarget ||
-           targetId == kTunerTarget || parameters.getParameter(targetId) != nullptr;
+           targetId == kTunerTarget || snapshotSlotFor(targetId) >= 0 || parameters.getParameter(targetId) != nullptr;
   }
 
   Mapping makeMapping(const juce::String& targetId, Source source, int number) const;
@@ -196,6 +203,7 @@ private:
   std::atomic<int> pendingStereoToggles{0};  // flip count; parity applies
   std::atomic<int> pendingTunerToggles{0};   // flip count; parity applies
   std::atomic<int> pendingPresetSteps{0};    // signed sum of ±1 steps
+  std::atomic<int> pendingSnapshot{-1};      // last snapshot slot pressed, -1 = none
   std::atomic<bool> mapDirty{false};                 // gate for onChanged
 
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MidiMapper)
