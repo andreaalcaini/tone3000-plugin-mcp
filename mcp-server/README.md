@@ -88,6 +88,32 @@ Environment variables: `T3K_API_KEY` (secret key or access token),
 | `set_stereo`, `remove_block`, `undo`, `redo` | Chain editing |
 | `save_preset`, `list_presets`, `load_preset` | `.t3kpreset` presets in the plugin's presets folder |
 | `download_tone` | Save a tone's `.nam`/`.wav` files to a folder, no plugin needed |
+| `practice_stats` | Practice diary: minutes played (today/week/month/year/all), days, sessions, streak, minutes per gear, most played tones, notes |
+| `add_practice_note` | Write a note in the diary, optionally tied to a tone |
+| `tone_of_the_day` | One new tone a day: trending, never played, never suggested before, of a gear that changes daily; same answer all day |
+
+## Practice diary
+
+The plugin counts the time it hears the guitar (input peak above -50 dBFS,
+with a 2 s hold so the gaps between phrases count too) and, once a minute,
+appends what it heard to `<app-data>/practice/<YYYY-MM>.jsonl`, one line per
+rig played in that minute:
+
+```json
+{"v":1,"start":"2026-12-13T21:04:10.000+01:00","end":"2026-12-13T21:05:10.000+01:00","played_s":41.5,
+ "pid":1234,"wrapper":"Standalone","host":"Unknown",
+ "rig":[{"tone_id":123,"title":"...","gear":"amp","format":"nam","model":"Crunch"}]}
+```
+
+Only enabled tone blocks are listed; local files carry `"local": true` and
+no `tone_id`. Minutes nobody played write nothing. Several instances
+hearing the same guitar (two DAW tracks) are counted once: within a minute
+the server keeps the instance that heard the most. In a DAW the plugin
+also hears playback of recorded guitar, which counts as playing.
+
+The server adds `notes.jsonl` (diary notes) and `suggestions.json` (the
+tone of the day per date) to the same folder. Nothing leaves the computer.
+Set `T3K_PRACTICE_LOG=0` before starting the plugin to stop logging.
 
 ## Bridge protocol
 
